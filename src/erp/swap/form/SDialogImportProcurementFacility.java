@@ -66,7 +66,6 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.ListSelectionModel;
-import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
@@ -451,7 +450,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         jpProcessingN1.add(jlFolioRecord);
 
         jbOpenRecord1.setIcon(new javax.swing.ImageIcon(getClass().getResource("/erp/img/cal_cal.gif"))); // NOI18N
-        jbOpenRecord1.setToolTipText("Cambiar fecha requerida de pago...");
+        jbOpenRecord1.setToolTipText("Mostrar póliza");
         jbOpenRecord1.setPreferredSize(new java.awt.Dimension(23, 23));
         jpProcessingN1.add(jbOpenRecord1);
 
@@ -1788,17 +1787,15 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                     moFinRecordEntry.EntityKey = new int[] {otWeekProcurementFacility.getDataAccountCash().getPkCompanyBranchId(), otWeekProcurementFacility.getDataAccountCash().getPkAccountCashId()};
                 }
                 
+                // Los renglones de IVA no llevan RFC ocasional
                 if (otWeekProcurementFacility.getIsIva16()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyIva16();
-                    moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
                 }
                 if (otWeekProcurementFacility.getIsIva0()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyIva0();
-                    moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
                 }
                 if (otWeekProcurementFacility.getIsIvaExcento()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyExcento();
-                    moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
                 }
                 if (otWeekProcurementFacility.getIsRetention1()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyRetention1();
@@ -1822,17 +1819,32 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             }
             
             if (arrWeekMov.size() > 0) {
-                moCurrentRecord.save(con);
-                
                 Optional<SImportProcurementFacility> optionalFacility = arrfacilities.stream()
-                    .filter(obj -> 
+                    .filter(obj ->
                             obj.FacilitySeasonWeekId == oBatchWeekMovProcurementFacility.getMnFacilitySeasonWeekId() &&
                             obj.accountingTypeId == oBatchWeekMovProcurementFacility.getMnAccountingTypeId()
                     )
                     .findFirst();
 
-                if (optionalFacility.isPresent()) {
-                    SImportProcurementFacility oFacility = optionalFacility.get();
+                if (!optionalFacility.isPresent()) {
+                    // Sin semana no hay relación: no guardar la póliza para no dejarla huérfana
+                    moCurrentRecord.read(moCurrentRecord.getPrimaryKey(), miClient.getSession().getStatement());
+                    throw new Exception("No se encontró la semana " + oBatchWeekMovProcurementFacility.getMnFacilitySeasonWeekId()
+                            + " para relacionarla con la póliza.");
+                }
+
+                SImportProcurementFacility oFacility = optionalFacility.get();
+                boolean autoCommit = con.getAutoCommit();
+
+                try {
+                    con.setAutoCommit(false);
+
+                    // 1. Guardar póliza con sus renglones
+                    if (moCurrentRecord.save(con) != SLibConstants.DB_ACTION_SAVE_OK) {
+                        throw new Exception("No fue posible guardar la póliza.");
+                    }
+
+                    // 2. Guardar la relación semana-póliza
                     SDataFacilityRec oFacilityRec = new SDataFacilityRec();
                     oFacilityRec.setMnRecYear(oFacility.Year);
                     oFacilityRec.setMnRecMonth(oFacility.MonthNumber);
@@ -1848,14 +1860,31 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                     oFacilityRec.setMnFkUserNewId(miClient.getSession().getUser().getPkUserId());
                     oFacilityRec.setMnFkUserEditId(miClient.getSession().getUser().getPkUserId());
                     oFacilityRec.setMnFkUserDeleteId(miClient.getSession().getUser().getPkUserId());
-                    oFacility.setIsAccountedFor(true);
-                    oFacility.setMoRecord(moCurrentRecord);
-                    oFacility.setToAccount(false);
                     oFacilityRec.setMnAccountingTypeId(oFacility.accountingTypeId);
-                    oFacilityRec.save(con);
-                    
+
+                    if (oFacilityRec.save(con) != SLibConstants.DB_ACTION_SAVE_OK) {
+                        throw new Exception("No fue posible guardar la relación de la semana con la póliza.");
+                    }
+
+                    // 3. Notificar al portal; si falla, se revierte todo lo anterior
                     processPostToggleAccounting(oFacility.FacilitySeasonWeekId, oFacility.accountingTypeId, true, arrWeekMov);
+
+                    con.commit();
                 }
+                catch (Exception e) {
+                    con.rollback();
+                    // La póliza en memoria quedó con renglones que ya no existen en BD: recargarla
+                    moCurrentRecord.read(moCurrentRecord.getPrimaryKey(), miClient.getSession().getStatement());
+                    throw e;
+                }
+                finally {
+                    con.setAutoCommit(autoCommit);
+                }
+
+                // Solo marcar en memoria cuando todo quedó confirmado
+                oFacility.setIsAccountedFor(true);
+                oFacility.setMoRecord(moCurrentRecord);
+                oFacility.setToAccount(false);
             }
             
         }
@@ -1882,85 +1911,108 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         int total = arrfacilities.size();
         
         boolean result = true;
-        
-        for (int i = 0; i < maImportedDocuments.size(); i++) {
-            
-            int progress = (int) ((++countUpdated / (double) total) * percentaje);
-            callback.onProgress(progress);
-            
-            SImportProcurementFacility ProcurementFacility = maImportedDocuments.get(i);
-            if(ProcurementFacility.ToAccount && ProcurementFacility.isAccountedFor){
-                ProcurementFacility.setToAccount(false);
-                ProcurementFacility.setIsAccountedFor(false);
-                ProcurementFacility.setMoRecord(null);
-                
-                SDataFacilityRec oDataFacilityRec = new SDataFacilityRec();
-                oDataFacilityRec.findByExtDataId(ProcurementFacility.FacilitySeasonWeekId, ProcurementFacility.accountingTypeId, statement);
-                
-                if (oDataFacilityRec.getMnExtDataId() == 0) {
+        int userId = miClient.getSession().getUser().getPkUserId();
+
+        try {
+            for (int i = 0; i < maImportedDocuments.size(); i++) {
+                SImportProcurementFacility ProcurementFacility = maImportedDocuments.get(i);
+                if (!(ProcurementFacility.ToAccount && ProcurementFacility.isAccountedFor)) {
                     continue;
                 }
-                
-                SDataRecord record = new SDataRecord();
-                record.read(new Object[] { 
-                    oDataFacilityRec.getMnFkRecYear(),
-                    oDataFacilityRec.getMnFkRecPer(),
-                    oDataFacilityRec.getMnFkRecBkc(),
-                    oDataFacilityRec.getMsFkRecTpRec(),
-                    oDataFacilityRec.getMnFkRecNum()
-                }, statement);
-                
+
+                int progress = (int) ((++countUpdated / (double) Math.max(total, 1)) * percentaje);
+                callback.onProgress(progress);
+
+                String weekLabel = "La semana " + ProcurementFacility.WeekMonthNumber
+                        + " de la bodega " + ProcurementFacility.ProcurementFacilityName;
+                boolean autoCommit = con.getAutoCommit();
+
                 try {
-                    gainRecordLock(record);
-                } catch (Exception ex) {
-                    Logger.getLogger(SDialogImportProcurementFacility.class.getName()).log(Level.SEVERE, null, ex);
-                    continue;
-                }
-                
-                if (!SDataUtilities.isPeriodOpen((SClientInterface) miClient, record.getDate())) {
-                    msErrorMessageToAccount = SLibConstants.MSG_ERR_GUI_PER_CLOSE + " (" + record.getDate().toString() + ")";
-                    continue;
-                }
-
-                Vector<SDataRecordEntry> entryes = record.getDbmsRecordEntries();
-
-                for (int j = 0; j < entryes.size(); j++) {
-                    SDataRecordEntry entry = entryes.get(j);
-                    if (entry.getUserId() == oDataFacilityRec.getMnUserId()) {
-                        entry.setIsDeleted(true);
-                        entry.save(con);
+                    SDataFacilityRec oDataFacilityRec = new SDataFacilityRec();
+                    if (oDataFacilityRec.findByExtDataId(ProcurementFacility.FacilitySeasonWeekId, ProcurementFacility.accountingTypeId, statement) != SLibConstants.DB_ACTION_READ_OK) {
+                        throw new Exception("no tiene relación con ninguna póliza.");
                     }
-                }
 
-                oDataFacilityRec.delete(con);
-                
-                try {
-                    Optional<SImportedBatchWeekMovProcurementFacility> optionalFacility = maBatchWeekMovProcurementFacility.stream()
+                    SDataRecord record = new SDataRecord();
+                    if (record.read(new Object[] {
+                            oDataFacilityRec.getMnFkRecYear(),
+                            oDataFacilityRec.getMnFkRecPer(),
+                            oDataFacilityRec.getMnFkRecBkc(),
+                            oDataFacilityRec.getMsFkRecTpRec(),
+                            oDataFacilityRec.getMnFkRecNum()
+                        }, statement) != SLibConstants.DB_ACTION_READ_OK) {
+                        throw new Exception("no fue posible leer su póliza.");
+                    }
+
+                    gainRecordLock(record);
+
+                    if (!SDataUtilities.isPeriodOpen((SClientInterface) miClient, record.getDate())) {
+                        throw new Exception(SLibConstants.MSG_ERR_GUI_PER_CLOSE + " (" + record.getDate().toString() + ")");
+                    }
+
+                    Optional<SImportedBatchWeekMovProcurementFacility> optionalBatch = maBatchWeekMovProcurementFacility.stream()
                             .filter(obj ->
-                                    obj.getMnFacilitySeasonWeekId() == ProcurementFacility.FacilitySeasonWeekId
+                                    obj.getMnFacilitySeasonWeekId() == ProcurementFacility.FacilitySeasonWeekId &&
+                                    obj.getMnAccountingTypeId() == ProcurementFacility.accountingTypeId
                             )
                             .findFirst();
-                    
-                    if (optionalFacility.isPresent()) {
-                        SImportedBatchWeekMovProcurementFacility oFacility = optionalFacility.get();
-                        processPostToggleAccounting(ProcurementFacility.FacilitySeasonWeekId, ProcurementFacility.accountingTypeId, false, oFacility.getMaWeekMovProcurementFacility());
+
+                    if (!optionalBatch.isPresent()) {
+                        throw new Exception("no se obtuvieron sus movimientos del portal.");
                     }
-                    
-                } catch (Exception ex) {
+
+                    con.setAutoCommit(false);
+
+                    // 1. Eliminar los renglones de la semana en la póliza
+                    for (SDataRecordEntry entry : record.getDbmsRecordEntries()) {
+                        if (entry.getUserId() == oDataFacilityRec.getMnUserId() && !entry.getIsDeleted()) {
+                            entry.setIsDeleted(true);
+                            entry.setFkUserDeleteId(userId);
+                            if (entry.save(con) != SLibConstants.DB_ACTION_SAVE_OK) {
+                                throw new Exception("no fue posible eliminar los renglones de la póliza.");
+                            }
+                        }
+                    }
+
+                    // 2. Eliminar la relación semana-póliza
+                    oDataFacilityRec.setMnFkUserDeleteId(userId);
+                    if (oDataFacilityRec.delete(con) != SLibConstants.DB_ACTION_DELETE_OK) {
+                        throw new Exception("no fue posible eliminar la relación con la póliza.");
+                    }
+
+                    // 3. Notificar al portal; si falla, se revierte todo lo anterior
+                    processPostToggleAccounting(ProcurementFacility.FacilitySeasonWeekId, ProcurementFacility.accountingTypeId, false, optionalBatch.get().getMaWeekMovProcurementFacility());
+
+                    con.commit();
+
+                    // Solo actualizar en memoria cuando todo quedó confirmado
+                    ProcurementFacility.setToAccount(false);
+                    ProcurementFacility.setIsAccountedFor(false);
+                    ProcurementFacility.setMoRecord(null);
+                }
+                catch (Exception ex) {
+                    if (!con.getAutoCommit()) {
+                        con.rollback();
+                    }
+                    result = false;
+                    msErrorMessageToAccount += weekLabel + ": " + ex.getMessage() + "\n";
                     Logger.getLogger(SDialogImportProcurementFacility.class.getName()).log(Level.SEVERE, null, ex);
+                }
+                finally {
+                    con.setAutoCommit(autoCommit);
                 }
             }
         }
-        
-        try {
-            releaseAllRecordLocks();
-        } catch (Exception ex) {
-            Logger.getLogger(SDialogImportProcurementFacility.class.getName()).log(Level.SEVERE, null, ex);
+        finally {
+            try {
+                releaseAllRecordLocks();
+            } catch (Exception ex) {
+                Logger.getLogger(SDialogImportProcurementFacility.class.getName()).log(Level.SEVERE, null, ex);
+            }
         }
-        
+
         callback.onProgress(initPercentaje + percentaje);
-        
-        result = true;
+
         return result;
     }
     
@@ -2033,16 +2085,21 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 @Override
                 protected void done() {
                     clearProgress();
+                    jbReverseAccounting.setEnabled(true);
+
                     try {
-                        // Ejecutar en EDT después de que el worker termine
-                        jbReverseAccounting.setEnabled(true);
-                        SwingUtilities.invokeLater(() -> {
-                            try {
-                                actionShowWeeks();
-                            } catch (Exception e) {
-                                handleShowException(e);
-                            }
-                        });
+                        get(); // propaga cualquier excepción de doInBackground
+                    } catch (Exception e) {
+                        handleShowException(e.getCause() instanceof Exception ? (Exception) e.getCause() : e);
+                    }
+
+                    if (!msErrorMessageToAccount.isEmpty()) {
+                        miClient.showMsgBoxWarning("Las siguientes semanas no se descontabilizaron:\n" + msErrorMessageToAccount);
+                        msErrorMessageToAccount = "";
+                    }
+
+                    try {
+                        actionShowWeeks();
                     } catch (Exception e) {
                         handleShowException(e);
                     }
@@ -2050,18 +2107,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             };
 
             worker.execute();
-            
-            worker.addPropertyChangeListener(evt -> {
-                if ("state".equals(evt.getPropertyName()) && 
-                    SwingWorker.StateValue.DONE == evt.getNewValue()) {
-                    // El worker ya terminó, la UI se actualizará en done()
-                }
-            });
-            
-            if (!msErrorMessageToAccount.isEmpty()) {
-                miClient.showMsgBoxWarning(msErrorMessageToAccount);
-            }
-            msErrorMessageToAccount = "";
         } catch (Exception e) {
             jbReverseAccounting.setEnabled(true);
             Logger.getLogger(SDialogImportProcurementFacility.class.getName()).log(Level.SEVERE, null, e);
@@ -2163,16 +2208,16 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 @Override
                 protected void done() {
                     clearProgress();
+                    jbToAccount.setEnabled(true);
+
                     try {
-                        // Ejecutar en EDT después de que el worker termine
-                        SwingUtilities.invokeLater(() -> {
-                            jbToAccount.setEnabled(true);
-                            try {
-                                actionShowWeeks();
-                            } catch (Exception e) {
-                                handleShowException(e);
-                            }
-                        });
+                        get(); // propaga cualquier excepción de doInBackground
+                    } catch (Exception e) {
+                        handleShowException(e.getCause() instanceof Exception ? (Exception) e.getCause() : e);
+                    }
+
+                    try {
+                        actionShowWeeks();
                     } catch (Exception e) {
                         handleShowException(e);
                     }
@@ -2579,6 +2624,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             if (Arrays.equals(oMov.getTaxKeyIva16(), TaxKeyIva16)) {
                 oMov.setConcept("IVA PAGADO 16%");
                 oMov.setDataAccount(oMov.getAccIva16());
+                oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
             }
             
             oMov.setItem(0, "", "");
@@ -2613,6 +2659,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             if (Arrays.equals(oMov.getTaxKeyIva0(), TaxKeyIva16)) {
                 oMov.setConcept("IVA PAGADO 16%");
                 oMov.setDataAccount(oMov.getAccIva16());
+                oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
             }
             
             oMov.setItem(0, "", "");
@@ -2646,6 +2693,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             if (Arrays.equals(oMov.getTaxKeyExcento(), TaxKeyIva16)) {
                 oMov.setConcept("IVA PAGADO 16%");
                 oMov.setDataAccount(oMov.getAccIva16());
+                oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
             }
             
             oMov.setItem(0, "", "");

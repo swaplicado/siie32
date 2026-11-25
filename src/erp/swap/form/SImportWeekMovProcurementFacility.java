@@ -767,7 +767,7 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
                 break;
             case 6:
                 if (oDataCostCenter != null) {
-                    value = oDataCostCenter.getCode();
+                    value = oDataCostCenter.getPkCostCenterIdXXX();
                 } else {
                     value = "";
                 }

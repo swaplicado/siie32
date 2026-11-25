@@ -2616,7 +2616,7 @@ public class SFormRecord extends javax.swing.JDialog implements erp.lib.form.SFo
         moPaneGridEntries.setTableRowSelection(0);
 
         if (mbParamReadOnly || moRecord.getIsSystem() || moRecord.getIsAudited() || moRecord.getIsAuthorized() || !SDataUtilities.isPeriodOpen(miClient, moRecord.getDate())) {
-            mbNonEditable = true;
+//            mbNonEditable = true;
         }
 
         if (mbNonEditable) {
