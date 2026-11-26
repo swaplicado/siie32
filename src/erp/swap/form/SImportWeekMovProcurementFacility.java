@@ -801,12 +801,15 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
                 value = Crates;
                 break;
             case 15:
-                value = Movement_type.Name;
+                value = Stock_in;
                 break;
             case 16:
-                value = Item.Code;
+                value = Movement_type.Name;
                 break;
             case 17:
+                value = Item.Code;
+                break;
+            case 18:
                 value = Item.Name;
                 break;
             default:

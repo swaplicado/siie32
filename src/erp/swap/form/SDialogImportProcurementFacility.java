@@ -2622,7 +2622,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             }
             
             if (Arrays.equals(oMov.getTaxKeyIva16(), TaxKeyIva16)) {
-                oMov.setConcept("IVA PAGADO 16%");
+                oMov.setConcept("IVA PAGADO 16%" + (oMov.getConcept() == null || oMov.getConcept().trim().isEmpty() ? "" : " - " + oMov.getConcept().trim()));
                 oMov.setDataAccount(oMov.getAccIva16());
                 oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
             }
@@ -2657,7 +2657,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             }
             
             if (Arrays.equals(oMov.getTaxKeyIva0(), TaxKeyIva16)) {
-                oMov.setConcept("IVA PAGADO 16%");
+                oMov.setConcept("IVA PAGADO 16%" + (oMov.getConcept() == null || oMov.getConcept().trim().isEmpty() ? "" : " - " + oMov.getConcept().trim()));
                 oMov.setDataAccount(oMov.getAccIva16());
                 oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
             }
@@ -2691,7 +2691,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             }
             
             if (Arrays.equals(oMov.getTaxKeyExcento(), TaxKeyIva16)) {
-                oMov.setConcept("IVA PAGADO 16%");
+                oMov.setConcept("IVA PAGADO 16%" + (oMov.getConcept() == null || oMov.getConcept().trim().isEmpty() ? "" : " - " + oMov.getConcept().trim()));
                 oMov.setDataAccount(oMov.getAccIva16());
                 oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
             }

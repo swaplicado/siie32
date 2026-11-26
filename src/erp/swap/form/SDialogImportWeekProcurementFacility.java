@@ -91,6 +91,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     protected int mnAccountingTypeId;
     double totDebe = 0.0;
     double totHaber = 0.0;
+    double totKilos = 0.0;
 
     /**
      * Creates new form SDialogImportDocuments
@@ -182,6 +183,10 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
         jLabel38 = new javax.swing.JLabel();
         jlTotHaber = new javax.swing.JLabel();
         jtfTotHaber = new javax.swing.JTextField();
+        jpDownloadE10 = new javax.swing.JPanel();
+        jLabel39 = new javax.swing.JLabel();
+        jlTotKilos = new javax.swing.JLabel();
+        jtfTotKilos = new javax.swing.JTextField();
         jpDocuments = new javax.swing.JPanel();
         jpDocumentsGrid = new javax.swing.JPanel();
         jpDocumentsGrid1 = new javax.swing.JPanel();
@@ -449,6 +454,23 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
         jpDownloadE9.add(jtfTotHaber);
 
         jpDownloadW5.add(jpDownloadE9);
+
+        jpDownloadE10.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 5, 0));
+
+        jLabel39.setPreferredSize(new java.awt.Dimension(5, 23));
+        jpDownloadE10.add(jLabel39);
+
+        jlTotKilos.setText("Total Kilos:");
+        jlTotKilos.setPreferredSize(new java.awt.Dimension(75, 21));
+        jpDownloadE10.add(jlTotKilos);
+
+        jtfTotKilos.setEditable(false);
+        jtfTotKilos.setText("Kilos");
+        jtfTotKilos.setFocusable(false);
+        jtfTotKilos.setPreferredSize(new java.awt.Dimension(150, 21));
+        jpDownloadE10.add(jtfTotKilos);
+
+        jpDownloadW5.add(jpDownloadE10);
 
         jpDownload.add(jpDownloadW5, java.awt.BorderLayout.CENTER);
 
@@ -767,6 +789,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     private javax.swing.JLabel jLabel36;
     private javax.swing.JLabel jLabel37;
     private javax.swing.JLabel jLabel38;
+    private javax.swing.JLabel jLabel39;
     private javax.swing.JLabel jLabel3b1;
     private javax.swing.JLabel jLabel3b3;
     private javax.swing.JProgressBar jProgressBar;
@@ -782,6 +805,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     private javax.swing.JLabel jlSubTotalIva16;
     private javax.swing.JLabel jlTotDebe;
     private javax.swing.JLabel jlTotHaber;
+    private javax.swing.JLabel jlTotKilos;
     private javax.swing.JLabel jlUser;
     private javax.swing.JLabel jlWeek;
     private javax.swing.JLabel jlWeek1;
@@ -808,6 +832,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     private javax.swing.JPanel jpDownloadE7;
     private javax.swing.JPanel jpDownloadE8;
     private javax.swing.JPanel jpDownloadE9;
+    private javax.swing.JPanel jpDownloadE10;
     private javax.swing.JPanel jpDownloadW;
     private javax.swing.JPanel jpDownloadW1;
     private javax.swing.JPanel jpDownloadW4;
@@ -863,6 +888,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     private javax.swing.JTextField jtfSubTotalIva16;
     private javax.swing.JTextField jtfTotDebe;
     private javax.swing.JTextField jtfTotHaber;
+    private javax.swing.JTextField jtfTotKilos;
     private javax.swing.JTextField jtfUserName;
     private javax.swing.JTextField jtfWeek;
     // End of variables declaration//GEN-END:variables
@@ -909,6 +935,9 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_DEC_2D, "Costo unitario"));
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_DEC_2D, "Cantidad"));
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_DEC_0D, "Cajas"));
+                
+                gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_DEC_0D, "Kilos"));
+                
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Tipo movimiento"));
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Item clave"));
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Item nombre"));
@@ -1270,14 +1299,17 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                 
                 totDebe = 0;
                 totHaber = 0;
-                
+                totKilos = 0;
+
                 for(SImportWeekMovProcurementFacility oMov: maImportedDocuments){
                     totDebe += oMov.getDebe();
                     totHaber += oMov.getHaber();
+                    totKilos += oMov.getStock_in();
                 }
-                
+
                 jtfTotDebe.setText(String.valueOf(totDebe));
                 jtfTotHaber.setText(String.valueOf(totHaber));
+                jtfTotKilos.setText(String.valueOf(totKilos));
                 itemStateChangedDocType(true);
             }
         }
