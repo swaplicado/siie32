@@ -829,7 +829,7 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
                 }
                 break;
             case 8:
-                value = oDataAccount != null ? oDataAccount.getCode() : "";
+                value = oDataAccount != null ? oDataAccount.getPkAccountIdXXX() : "";
                 break;
             case 9:
                 value = oDataAccount != null ? oDataAccount.getAccount() : "";

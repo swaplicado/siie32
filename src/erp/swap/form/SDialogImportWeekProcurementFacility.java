@@ -34,6 +34,7 @@ import java.net.URL;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Vector;
 import javax.swing.JButton;
@@ -99,6 +100,11 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     private SImportedBatchWeekMovProcurementFacility moBatchHeader;
     /** Número de renglones que vienen del portal; los renglones generados van después de ellos. */
     private int mnBaseCount;
+    /**
+     * Ediciones de renglones generados (impuestos, retenciones y contrapartidas) aún no guardadas, por clave de renglón.
+     * Se pasan a la pantalla de bodegas solo al guardar; si se cancela, se descartan.
+     */
+    private final LinkedHashMap<String, SImportWeekMovProcurementFacility> moPendingGeneratedEdits = new LinkedHashMap<>();
 
     /**
      * Creates new form SDialogImportDocuments
@@ -1222,15 +1228,24 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
      * Metodo principal para actualizar los movimientos que hayan sido modificados
      */
     public void actionUpdateWeek() {
-        // Validar que haya elementos editados
-        if (smaEdited == null || smaEdited.isEmpty()) {
+        // Validar que haya elementos editados: movimientos del portal y renglones generados (impuestos, retenciones y contrapartidas)
+        int totalEdited = smaEdited.size() + moPendingGeneratedEdits.size();
+
+        if (totalEdited == 0) {
             miClient.showMsgBoxInformation("No hay registros editados para actualizar.");
             return;
         }
 
         // Confirmar antes de actualizar
-        int confirm = miClient.showMsgBoxConfirm("¿Estás seguro de actualizar " + smaEdited.size() + " registro(s)?");
+        int confirm = miClient.showMsgBoxConfirm("¿Estás seguro de actualizar " + totalEdited + " registro(s)?");
         if (confirm != 0) {
+            return;
+        }
+
+        if (smaEdited.isEmpty()) {
+            // Solo hay renglones generados: no se envían al portal, solo se guardan en memoria en la pantalla de bodegas
+            commitPendingGeneratedEdits();
+            miClient.showMsgBoxInformation("¡Actualización completada exitosamente!");
             return;
         }
 
@@ -1262,6 +1277,10 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                     try {
                         // Verificar si hubo errores
                         get(); // Esto lanza excepción si ocurrió en doInBackground
+
+                        // Los movimientos del portal ya se enviaron: ahora se guardan los renglones generados editados
+                        smaEdited.clear();
+                        commitPendingGeneratedEdits();
                         miClient.showMsgBoxInformation("¡Actualización completada exitosamente!");
                     } catch (Exception e) {
                         miClient.showMsgBoxWarning("Error en la actualización: " + e.getMessage());
@@ -1276,6 +1295,15 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
             mbDocumentsBeingUpdated = false;
             handleShowException(e);
         }
+    }
+
+    /**
+     * Pasa a la pantalla de bodegas las ediciones pendientes de renglones generados (impuestos, retenciones y contrapartidas),
+     * para que se usen al contabilizar. No se envían al portal.
+     */
+    private void commitPendingGeneratedEdits() {
+        moParent.saveGeneratedEdits(oProcurementFacility.FacilitySeasonWeekId, oProcurementFacility.accountingTypeId, moPendingGeneratedEdits.values());
+        moPendingGeneratedEdits.clear();
     }
 
     /**
@@ -1304,6 +1332,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
 
                 // Renglones generados (impuestos y contrapartidas), igual que al contabilizar
                 mnBaseCount = maImportedDocuments.size();
+                moPendingGeneratedEdits.clear();
                 moBatchHeader = moParent.requestBatchHeader(oProcurementFacility);
                 rebuildGeneratedMovements();
 
@@ -1342,7 +1371,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
         }
 
         if (moBatchHeader != null) {
-            maImportedDocuments.addAll(moParent.buildGeneratedMovements(moBatchHeader, new ArrayList<>(maImportedDocuments.subList(0, mnBaseCount))));
+            maImportedDocuments.addAll(moParent.buildGeneratedMovements(moBatchHeader, new ArrayList<>(maImportedDocuments.subList(0, mnBaseCount)), moPendingGeneratedEdits));
         }
     }
 
@@ -1501,8 +1530,10 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
             copyEditedValues(weekProcurementFacility, selected);
 
             if (selected.isGenerated()) {
-                // Renglón generado: la edición manual prevalece sobre el renglón recalculado
-                moParent.saveGeneratedEdit(oProcurementFacility.FacilitySeasonWeekId, oProcurementFacility.accountingTypeId, selected);
+                // Renglón generado: queda pendiente hasta que se presione Guardar; la edición manual prevalece sobre el renglón recalculado
+                if (!selected.msGeneratedKey.isEmpty()) {
+                    moPendingGeneratedEdits.put(selected.msGeneratedKey, selected.duplicate());
+                }
             }
             else {
                 // Movimiento del portal: se envía al portal al guardar
@@ -1660,6 +1691,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
         mnFormResult = 0;
         mbFirstActivation = true;
         smaEdited.clear();
+        moPendingGeneratedEdits.clear();
 
         mbExportPaymentRequests = false;
 

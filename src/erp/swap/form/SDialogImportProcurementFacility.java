@@ -54,6 +54,7 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -1737,6 +1738,20 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
     }
 
     /**
+     * Guarda (en memoria) varias ediciones manuales de renglones generados de una semana.
+     * @param facilitySeasonWeekId
+     * @param accountingTypeId
+     * @param rows Renglones generados editados.
+     */
+    public void saveGeneratedEdits(final int facilitySeasonWeekId, final int accountingTypeId, final Collection<SImportWeekMovProcurementFacility> rows) {
+        if (rows != null) {
+            for (SImportWeekMovProcurementFacility row : rows) {
+                saveGeneratedEdit(facilitySeasonWeekId, accountingTypeId, row);
+            }
+        }
+    }
+
+    /**
      * Reemplaza los renglones generados que tengan una edición manual por dicha edición.
      * @param weekKey Clave de la semana.
      * @param generated Renglones recién generados.
@@ -1744,8 +1759,10 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
      * @return Renglones con las ediciones aplicadas.
      */
     private ArrayList<SImportWeekMovProcurementFacility> applyGeneratedEdits(final String weekKey, final ArrayList<SImportWeekMovProcurementFacility> generated, final Set<String> usedEditKeys) {
-        LinkedHashMap<String, SImportWeekMovProcurementFacility> edits = moGeneratedEdits.get(weekKey);
+        return applyGeneratedEdits(moGeneratedEdits.get(weekKey), generated, usedEditKeys);
+    }
 
+    private ArrayList<SImportWeekMovProcurementFacility> applyGeneratedEdits(final Map<String, SImportWeekMovProcurementFacility> edits, final ArrayList<SImportWeekMovProcurementFacility> generated, final Set<String> usedEditKeys) {
         if (edits == null || edits.isEmpty()) {
             return generated;
         }
@@ -1776,8 +1793,11 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
      * @return
      */
     private ArrayList<SImportWeekMovProcurementFacility> getUnusedGeneratedEdits(final String weekKey, final int generatedType, final Set<String> usedEditKeys) {
+        return getUnusedGeneratedEdits(moGeneratedEdits.get(weekKey), generatedType, usedEditKeys);
+    }
+
+    private ArrayList<SImportWeekMovProcurementFacility> getUnusedGeneratedEdits(final Map<String, SImportWeekMovProcurementFacility> edits, final int generatedType, final Set<String> usedEditKeys) {
         ArrayList<SImportWeekMovProcurementFacility> result = new ArrayList<>();
-        LinkedHashMap<String, SImportWeekMovProcurementFacility> edits = moGeneratedEdits.get(weekKey);
 
         if (edits != null) {
             for (Map.Entry<String, SImportWeekMovProcurementFacility> entry : edits.entrySet()) {
@@ -1799,20 +1819,42 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
      * @return Renglones generados: primero impuestos, después contrapartidas.
      */
     public ArrayList<SImportWeekMovProcurementFacility> buildGeneratedMovements(final SImportedBatchWeekMovProcurementFacility batch, final List<SImportWeekMovProcurementFacility> baseMovements) {
+        return buildGeneratedMovements(batch, baseMovements, null);
+    }
+
+    /**
+     * Genera los renglones de impuestos y contrapartidas de una semana para su vista previa,
+     * con las ediciones manuales aplicadas.
+     * @param batch Encabezado de la semana (ver requestBatchHeader).
+     * @param baseMovements Movimientos de la semana que vienen del portal.
+     * @param pendingEdits Ediciones aún no guardadas (del diálogo de la semana); prevalecen sobre las ya guardadas. Puede ser null.
+     * @return Renglones generados: primero impuestos, después contrapartidas.
+     */
+    public ArrayList<SImportWeekMovProcurementFacility> buildGeneratedMovements(final SImportedBatchWeekMovProcurementFacility batch, final List<SImportWeekMovProcurementFacility> baseMovements,
+            final Map<String, SImportWeekMovProcurementFacility> pendingEdits) {
         String weekKey = getWeekKey(batch.getMnFacilitySeasonWeekId(), batch.getMnAccountingTypeId());
+        LinkedHashMap<String, SImportWeekMovProcurementFacility> edits = new LinkedHashMap<>();
+
+        if (moGeneratedEdits.get(weekKey) != null) {
+            edits.putAll(moGeneratedEdits.get(weekKey));
+        }
+        if (pendingEdits != null) {
+            edits.putAll(pendingEdits);
+        }
+
         Set<String> usedEditKeys = new HashSet<>();
         ArrayList<SImportWeekMovProcurementFacility> taxes = new ArrayList<>();
 
         for (SImportWeekMovProcurementFacility base : baseMovements) {
-            taxes.addAll(applyGeneratedEdits(weekKey, generateTax(base), usedEditKeys));
+            taxes.addAll(applyGeneratedEdits(edits, generateTax(base), usedEditKeys));
         }
-        taxes.addAll(getUnusedGeneratedEdits(weekKey, SImportWeekMovProcurementFacility.GENERATED_TAX, usedEditKeys));
+        taxes.addAll(getUnusedGeneratedEdits(edits, SImportWeekMovProcurementFacility.GENERATED_TAX, usedEditKeys));
 
         ArrayList<SImportWeekMovProcurementFacility> allMovements = new ArrayList<>(baseMovements);
         allMovements.addAll(taxes);
 
-        ArrayList<SImportWeekMovProcurementFacility> counterparts = applyGeneratedEdits(weekKey, generateCounterpart(batch, allMovements), usedEditKeys);
-        counterparts.addAll(getUnusedGeneratedEdits(weekKey, SImportWeekMovProcurementFacility.GENERATED_COUNTERPART, usedEditKeys));
+        ArrayList<SImportWeekMovProcurementFacility> counterparts = applyGeneratedEdits(edits, generateCounterpart(batch, allMovements), usedEditKeys);
+        counterparts.addAll(getUnusedGeneratedEdits(edits, SImportWeekMovProcurementFacility.GENERATED_COUNTERPART, usedEditKeys));
 
         ArrayList<SImportWeekMovProcurementFacility> result = new ArrayList<>(taxes);
         result.addAll(counterparts);
