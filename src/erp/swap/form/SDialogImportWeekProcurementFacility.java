@@ -93,6 +93,13 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     double totHaber = 0.0;
     double totKilos = 0.0;
 
+    /** Pantalla de bodegas: genera los renglones de impuestos y contrapartidas y guarda sus ediciones. */
+    private final SDialogImportProcurementFacility moParent;
+    /** Encabezado de la semana (caja, bodega, número de semana), necesario para las contrapartidas. */
+    private SImportedBatchWeekMovProcurementFacility moBatchHeader;
+    /** Número de renglones que vienen del portal; los renglones generados van después de ellos. */
+    private int mnBaseCount;
+
     /**
      * Creates new form SDialogImportDocuments
      *
@@ -100,6 +107,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
      * @param formSubtype
      * @param title
      * @param ameToken
+     * @param parent Pantalla de bodegas que abre este diálogo.
      * @param procurementFacility
      * @param importedAccountingaccount
      * @param importedCostCenter
@@ -109,13 +117,15 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
             SGuiClient client, 
             final int formSubtype, 
             String title, 
-            String ameToken, 
+            String ameToken,
+            SDialogImportProcurementFacility parent,
             SImportProcurementFacility procurementFacility,
             ArrayList<SImportAccountingAccount> importedAccountingaccount,
             ArrayList<SImportCostCenter> importedCostCenter,
             ArrayList<SImportItems> importedItems
     ) {
         setFormSettings(client, SGuiConsts.BEAN_FORM_EDIT, SModConsts.CFGX_SWAP_IMP_AVO_WEEKS_MOVEMENTS, formSubtype, title);
+        moParent = parent;
         oProcurementFacility = procurementFacility;
         sAmeToken = ameToken;
         maImportedAccountingaccount = importedAccountingaccount;
@@ -941,7 +951,8 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Tipo movimiento"));
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Item clave"));
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Item nombre"));
-                
+                gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Origen"));
+
                 return gridColumnsForm;
             }
         };
@@ -1285,9 +1296,16 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                     for (JsonNode docNode : root) {
                         callback.onProgress((int) ((++countRetreived / (double) root.size()) * 100));
                         SImportWeekMovProcurementFacility oWeekProcurementFacility = new SImportWeekMovProcurementFacility(docNode, statement, (SClientInterface) miClient, oProcurementFacility);
+                        oWeekProcurementFacility.setMnFacilitySeasonWeekId(oProcurementFacility.FacilitySeasonWeekId);
+                        oWeekProcurementFacility.setMnSortingPosition(oProcurementFacility.mnSortingPosition);
                         maImportedDocuments.add(oWeekProcurementFacility);
                     }
                 }
+
+                // Renglones generados (impuestos y contrapartidas), igual que al contabilizar
+                mnBaseCount = maImportedDocuments.size();
+                moBatchHeader = moParent.requestBatchHeader(oProcurementFacility);
+                rebuildGeneratedMovements();
 
                 callback.onProgress(100);
                 enableFieldsForShowingProforms(true);
@@ -1297,19 +1315,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                 jtfHeadProcurement.setText(oProcurementFacility.ProcurementFacilityName);
                 jtfHeadWeek.setText(client.getSessionXXX().getFormatters().getDbmsDateFormat().format(oProcurementFacility.StartDate) + " a " + client.getSessionXXX().getFormatters().getDbmsDateFormat().format(oProcurementFacility.EndDate));
                 
-                totDebe = 0;
-                totHaber = 0;
-                totKilos = 0;
-
-                for(SImportWeekMovProcurementFacility oMov: maImportedDocuments){
-                    totDebe += oMov.getDebe();
-                    totHaber += oMov.getHaber();
-                    totKilos += oMov.getStock_in();
-                }
-
-                jtfTotDebe.setText(String.valueOf(totDebe));
-                jtfTotHaber.setText(String.valueOf(totHaber));
-                jtfTotKilos.setText(String.valueOf(totKilos));
+                updateTotals();
                 itemStateChangedDocType(true);
             }
         }
@@ -1326,6 +1332,44 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
         }
     }
     
+    /**
+     * Vuelve a generar los renglones de impuestos y contrapartidas a partir de los movimientos del portal.
+     * Las ediciones manuales guardadas en la pantalla de bodegas prevalecen sobre los renglones recalculados.
+     */
+    private void rebuildGeneratedMovements() {
+        while (maImportedDocuments.size() > mnBaseCount) {
+            maImportedDocuments.remove(maImportedDocuments.size() - 1);
+        }
+
+        if (moBatchHeader != null) {
+            maImportedDocuments.addAll(moParent.buildGeneratedMovements(moBatchHeader, new ArrayList<>(maImportedDocuments.subList(0, mnBaseCount))));
+        }
+    }
+
+    /**
+     * Calcula los totales con los mismos importes que se llevan a la póliza:
+     * cargo = total sin IVA (si aplica) o Debe; abono = Haber. Los kilos solo cuentan los movimientos del portal.
+     */
+    private void updateTotals() {
+        totDebe = 0;
+        totHaber = 0;
+        totKilos = 0;
+
+        for (int i = 0; i < maImportedDocuments.size(); i++) {
+            SImportWeekMovProcurementFacility oMov = maImportedDocuments.get(i);
+            totDebe += oMov.getAccountingDebit();
+            totHaber += oMov.getHaber();
+
+            if (i < mnBaseCount) {
+                totKilos += oMov.getStock_in(); // los impuestos copian los kilos de su movimiento base
+            }
+        }
+
+        jtfTotDebe.setText(String.valueOf(SLibUtils.roundAmount(totDebe)));
+        jtfTotHaber.setText(String.valueOf(SLibUtils.roundAmount(totHaber)));
+        jtfTotKilos.setText(String.valueOf(totKilos));
+    }
+
     public boolean validateFields(){
         boolean valid = true;
         return valid;
@@ -1432,89 +1476,117 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     }
 
     /**
-     * Metodo para abrir un movimiento para poder editarlo
+     * Metodo para abrir un movimiento para poder editarlo.
+     * Los movimientos del portal se marcan para enviarse al portal al guardar; los renglones generados
+     * (impuestos y contrapartidas) se guardan en memoria en la pantalla de bodegas y se usan al contabilizar.
      */
     private void actionOpenSelectedWeekProcurementFacility() {
-        SGridRow row = moImportationsGrid.getModel().getGridRows().get(moImportationsGrid.getTable().getSelectedRow());
+        // El renglón se identifica por su posición: los impuestos generados comparten el Id de su movimiento base
+        int index = moImportationsGrid.getTable().getSelectedRow();
+
+        if (index < 0 || index >= maImportedDocuments.size()) {
+            return;
+        }
+
+        SImportWeekMovProcurementFacility selected = maImportedDocuments.get(index);
 
         moForm = new SFormEditWeekProcurementFacility(miClient, mnFormType, "", maImportedAccountingaccount, maImportedCostCenter, maImportedItems);
         moForm.reloadCatalogues();
-        moForm.setValue(FORM_TYPE_WEEK_PROCUREMENT_FACILITY, (SImportWeekMovProcurementFacility) row);
+        moForm.setValue(FORM_TYPE_WEEK_PROCUREMENT_FACILITY, selected);
         moForm.setVisible(true);
-        
+
         if (moForm.getFormResult() == SGuiConsts.FORM_RESULT_OK) {
             SImportWeekMovProcurementFacility weekProcurementFacility = (SImportWeekMovProcurementFacility) moForm.getValue(1);
-            for (int i = 0; i < maImportedDocuments.size(); i++) {
-                SImportWeekMovProcurementFacility maImportedDocument = maImportedDocuments.get(i);
 
-                if (maImportedDocument.Id == weekProcurementFacility.Id) {
-                    maImportedDocument.setConcept(weekProcurementFacility.Concept);
-                    maImportedDocument.setReference(weekProcurementFacility.Reference);
-                    maImportedDocument.setDebe(weekProcurementFacility.Debe);
-                    maImportedDocument.setHaber(weekProcurementFacility.Haber);
-                    maImportedDocument.setFiscal_id(weekProcurementFacility.Fiscal_id);
-                    maImportedDocument.setUnit_cost(weekProcurementFacility.Unit_cost);
-                    maImportedDocument.setStock_in(weekProcurementFacility.Stock_in);
+            copyEditedValues(weekProcurementFacility, selected);
 
-                    maImportedDocument.setCurrency(
-                        weekProcurementFacility.oCurrency.Id,
-                        weekProcurementFacility.oCurrency.Code,
-                        weekProcurementFacility.oCurrency.Name
-                    );
+            if (selected.isGenerated()) {
+                // Renglón generado: la edición manual prevalece sobre el renglón recalculado
+                moParent.saveGeneratedEdit(oProcurementFacility.FacilitySeasonWeekId, oProcurementFacility.accountingTypeId, selected);
+            }
+            else {
+                // Movimiento del portal: se envía al portal al guardar
+                selected.recalcTotalSinIva();
 
-                    maImportedDocument.setItem(
-                        weekProcurementFacility.Item.Id,
-                        weekProcurementFacility.Item.Code,
-                        weekProcurementFacility.Item.Name
-                    );
-                    
-                    maImportedDocument.setIsPurchaseExpense(weekProcurementFacility.isPurchaseExpense);
-                    
-                    maImportedDocument.setItemPurchaseExpense(
-                        weekProcurementFacility.ItemPurchaseExpense.Id,
-                        weekProcurementFacility.ItemPurchaseExpense.Code,
-                        weekProcurementFacility.ItemPurchaseExpense.Name
-                    );
-                    
-                    maImportedDocument.setItemAuxPurchaseExpense(
-                        weekProcurementFacility.ItemAuxPurchaseExpense.Id,
-                        weekProcurementFacility.ItemAuxPurchaseExpense.Code,
-                        weekProcurementFacility.ItemAuxPurchaseExpense.Name
-                    );
-                    
-                    maImportedDocument.setDataAccount(weekProcurementFacility.oDataAccount);
-                    maImportedDocument.setDataAccountMajor(weekProcurementFacility.oDataAccountMajor);
-                    maImportedDocument.setDataCostCenter(weekProcurementFacility.oDataCostCenter);
-                    maImportedDocument.setDataBizPartner(weekProcurementFacility.oDataBizPartner);
-                    maImportedDocument.setDataAccountCash(weekProcurementFacility.moDataAccountCash);
-
-                    if (!smaEdited.contains(i)) {
-                        smaEdited.add(i);
-                    }
-
-                    maImportedDocument.setTaxKeyIva16(weekProcurementFacility.TaxKeyIva16);
-                    maImportedDocument.setTaxKeyIva0(weekProcurementFacility.TaxKeyIva0);
-                    maImportedDocument.setTaxKeyExcento(weekProcurementFacility.TaxKeyExcento);
-                    
-                    maImportedDocument.setImpuesto16(weekProcurementFacility.impuesto16);
-                    maImportedDocument.setImpuesto0(weekProcurementFacility.impuesto0);
-                    maImportedDocument.setImpuestoExcento(weekProcurementFacility.impuestoExcento);
-                    
-                    maImportedDocument.setTaxableBase16(weekProcurementFacility.taxableBase16);
-                    maImportedDocument.setTaxableBase0(weekProcurementFacility.taxableBase0);
-                    maImportedDocument.setTaxableBaseExcento(weekProcurementFacility.taxableBaseExcento);
-                    
-                    maImportedDocument.setTaxKeyRetention1(weekProcurementFacility.TaxKeyRetention1);
-                    maImportedDocument.setTaxKeyRetention2(weekProcurementFacility.TaxKeyRetention2);
-                    
-                    maImportedDocument.setRetention1(weekProcurementFacility.retention1);
-                    maImportedDocument.setRetention2(weekProcurementFacility.retention2);
+                if (!smaEdited.contains(index)) {
+                    smaEdited.add(index);
                 }
             }
-            moImportationsGrid.renderGridRows();
+
+            // Los impuestos y contrapartidas dependen de los movimientos: recalcularlos (conservando ediciones manuales)
+            rebuildGeneratedMovements();
+            updateTotals();
+            populateWeekProcurementFacilityGrid(maImportedDocuments, true);
+
+            if (index < maImportedDocuments.size()) {
+                moImportationsGrid.setSelectedGridRow(index);
+            }
         }
-        else {
-        }
+    }
+
+    /**
+     * Copia al renglón los valores capturados en la forma de edición.
+     * @param source Valores capturados.
+     * @param target Renglón a actualizar.
+     */
+    private void copyEditedValues(final SImportWeekMovProcurementFacility source, final SImportWeekMovProcurementFacility target) {
+        target.setConcept(source.Concept);
+        target.setReference(source.Reference);
+        target.setDebe(source.Debe);
+        target.setHaber(source.Haber);
+        target.setFiscal_id(source.Fiscal_id);
+        target.setUnit_cost(source.Unit_cost);
+        target.setStock_in(source.Stock_in);
+
+        target.setCurrency(
+            source.oCurrency.Id,
+            source.oCurrency.Code,
+            source.oCurrency.Name
+        );
+
+        target.setItem(
+            source.Item.Id,
+            source.Item.Code,
+            source.Item.Name
+        );
+
+        target.setIsPurchaseExpense(source.isPurchaseExpense);
+
+        target.setItemPurchaseExpense(
+            source.ItemPurchaseExpense.Id,
+            source.ItemPurchaseExpense.Code,
+            source.ItemPurchaseExpense.Name
+        );
+
+        target.setItemAuxPurchaseExpense(
+            source.ItemAuxPurchaseExpense.Id,
+            source.ItemAuxPurchaseExpense.Code,
+            source.ItemAuxPurchaseExpense.Name
+        );
+
+        target.setDataAccount(source.oDataAccount);
+        target.setDataAccountMajor(source.oDataAccountMajor);
+        target.setDataCostCenter(source.oDataCostCenter);
+        target.setDataBizPartner(source.oDataBizPartner);
+        target.setDataAccountCash(source.moDataAccountCash);
+
+        target.setTaxKeyIva16(source.TaxKeyIva16);
+        target.setTaxKeyIva0(source.TaxKeyIva0);
+        target.setTaxKeyExcento(source.TaxKeyExcento);
+
+        target.setImpuesto16(source.impuesto16);
+        target.setImpuesto0(source.impuesto0);
+        target.setImpuestoExcento(source.impuestoExcento);
+
+        target.setTaxableBase16(source.taxableBase16);
+        target.setTaxableBase0(source.taxableBase0);
+        target.setTaxableBaseExcento(source.taxableBaseExcento);
+
+        target.setTaxKeyRetention1(source.TaxKeyRetention1);
+        target.setTaxKeyRetention2(source.TaxKeyRetention2);
+
+        target.setRetention1(source.retention1);
+        target.setRetention2(source.retention2);
     }
 
     private void populateWeekProcurementFacilityGrid(final ArrayList<SImportWeekMovProcurementFacility> movements,

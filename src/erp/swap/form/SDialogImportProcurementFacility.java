@@ -54,10 +54,13 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.Vector;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -127,8 +130,15 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
     
     public int[] TaxKeyIva16;
     public int[] TaxKeyIva0;
-    
+
     protected boolean showMessageGetWeeks;
+
+    /**
+     * Ediciones manuales (en memoria) de los renglones generados (impuestos y contrapartidas),
+     * por semana: clave de semana -> (clave de renglón generado -> renglón editado).
+     * La edición manual siempre prevalece sobre el renglón recalculado.
+     */
+    private final Map<String, LinkedHashMap<String, SImportWeekMovProcurementFacility>> moGeneratedEdits = new HashMap<>();
 
     /**
      * Creates new form SDialogImportDocuments
@@ -1192,9 +1202,10 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         
         String title = "Importacion de gastos";
         moDialogImportWeekProcurementFacility = new SDialogImportWeekProcurementFacility(
-                (SGuiClient) miClient, 
-                SSwapConsts.TXN_DOC_TYPE_AVO_WEEKS_MOVEMENTS, 
-                title, sAmeToken, 
+                (SGuiClient) miClient,
+                SSwapConsts.TXN_DOC_TYPE_AVO_WEEKS_MOVEMENTS,
+                title, sAmeToken,
+                this,
                 (SImportProcurementFacility) row,
                 maImportedAccountingaccount,
                 maImportedCostCenter,
@@ -1486,60 +1497,15 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         int countErros = 0;
         maBatchWeekMovProcurementFacility = new ArrayList<>();
         
-        int company_id = miClient.getSession().getConfigCompany().getCompanyId();
-        
         Statement statement = miClient.getSession().getStatement();
 
         try {
             // Iniciar el progreso
             startProgress();
 
-            // Construir el JSON de manera más eficiente
-            StringBuilder jsonBody = new StringBuilder("");
-            jsonBody.append("[");
-            
-            for (int i = 0; i < arrfacilities.size(); i++) {
-                int facilityWeekId = arrfacilities.get(i).FacilitySeasonWeekId;
-                int accountingTypeId = arrfacilities.get(i).accountingTypeId;
-
-                // Actualizar progreso
-                int progress = (int) ((++countUpdated / (double) total) * percentaje);
-                callback.onProgress(progress);
-
-                // Construir el objeto JSON
-                jsonBody
-                    .append("{")
-                        .append("\"facility_season_week_id\": ").append(facilityWeekId).append(", ")
-                        .append("\"company_id\": ").append(company_id).append(", ")
-                        .append("\"accounting_type_id\": ").append(accountingTypeId)
-                    .append("}");
-
-                if (i < (arrfacilities.size() - 1)) {
-                    jsonBody.append(",");
-                }
-            }
-            jsonBody.append("]");
-
-            // Hacer la petición HTTP
             try {
-                ObjectMapper mapper = new ObjectMapper();
-                String cleanToken = sAmeToken.trim().replaceAll("^\"|\"$", "");
-                String responseBody = SExportUtils.requestSwapService(
-                    "", 
-                    msSyncUrlGetMovements,
-                    SHttpConsts.METHOD_POST, 
-                    jsonBody.toString(), 
-                    "Bearer " + cleanToken, 
-                    "", 
-                    SSwapConsts.TIME_30_SEC
-                );
+                JsonNode responseJson = requestBatchMovements(arrfacilities);
 
-                JsonNode responseJson = mapper.readTree(responseBody);
-
-                if (responseJson.has("error")) {
-                    throw new Exception("Portal ame respondió: " + responseBody);
-                }
-                
                 // Crear un mapa con FacilitySeasonWeekId como clave y mnSortingPosition como valor
                 Map<Integer, Integer> sortingPositionMap = arrfacilities.stream()
                     .collect(Collectors.toMap(
@@ -1547,29 +1513,20 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                         facility -> facility.mnSortingPosition,
                         (existing, replacement) -> existing // En caso de duplicados, mantener el primero
                     ));
-                
+
                 for (JsonNode jsonNode : responseJson) {
+                    // Actualizar progreso
+                    int progress = (int) ((++countUpdated / (double) Math.max(total, 1)) * percentaje);
+                    callback.onProgress(progress);
+
                     maWeekMovProcurementFacility = new ArrayList<>();
                     JsonNode info = jsonNode.get("info");
                     JsonNode data = jsonNode.get("data");
-                    
-                    SImportedBatchWeekMovProcurementFacility oBatchWeekMovProcurementFacility = new SImportedBatchWeekMovProcurementFacility();
-                    oBatchWeekMovProcurementFacility.setMnFacilitySeasonWeekId(info.get("facility_season_week_id").asInt());
 
-                    oBatchWeekMovProcurementFacility.setMnProcurementId(info.get("facility_id").asInt());
-                    oBatchWeekMovProcurementFacility.setMsProcurementName(info.get("facility_name").asText());
-                    oBatchWeekMovProcurementFacility.setMnWeekNumebr(info.get("week_number").asInt());
-                    oBatchWeekMovProcurementFacility.setMnAccountingTypeId(info.get("accounting_type_id").asInt());
-                    
-                    JsonNode cashHolding = info.path("cash_holding");
-                    if (!cashHolding.isEmpty()) {
-                        oBatchWeekMovProcurementFacility.setMnCashHoldingIdCob(cashHolding.get("id_cob").asInt());
-                        oBatchWeekMovProcurementFacility.setMnCashHoldingIdEnt(cashHolding.get("id_ent").asInt());
-                    } else {
-                        oBatchWeekMovProcurementFacility.setMnCashHoldingIdCob(0);
-                        oBatchWeekMovProcurementFacility.setMnCashHoldingIdEnt(0);
-                    }
-                    
+                    SImportedBatchWeekMovProcurementFacility oBatchWeekMovProcurementFacility = parseBatchInfo(info);
+                    String weekKey = getWeekKey(oBatchWeekMovProcurementFacility.getMnFacilitySeasonWeekId(), oBatchWeekMovProcurementFacility.getMnAccountingTypeId());
+                    Set<String> usedEditKeys = new HashSet<>();
+
                     Optional<SImportProcurementFacility> procurementFacility = arrfacilities.stream()
                     .filter(p -> info.get("facility_season_week_id").asInt() == p.FacilitySeasonWeekId )
                     .findFirst();
@@ -1578,10 +1535,10 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                     if (procurementFacility.isPresent()) {
                         oProcurementFacility = procurementFacility.get();
                     }
-                    
+
                     if (data.isArray()) {
                         for (JsonNode docNode : data) {
-                            
+
                             SImportWeekMovProcurementFacility oWeekMovProcurementFacility = new SImportWeekMovProcurementFacility(docNode, statement, (SClientInterface) miClient, oProcurementFacility);
                             oWeekMovProcurementFacility.setMnFacilitySeasonWeekId(info.get("facility_season_week_id").asInt());
                             SValidateMovementWeekProcurementFacility oValid = new SValidateMovementWeekProcurementFacility(miClient, oWeekMovProcurementFacility);
@@ -1595,8 +1552,9 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                                     msErrorMessageToAccount += oValid.getErros();
                                 }
                             }
-                            
-                            ArrayList<SImportWeekMovProcurementFacility> taxes = generateTax(oWeekMovProcurementFacility);
+
+                            // Impuestos del movimiento, con las ediciones manuales aplicadas
+                            ArrayList<SImportWeekMovProcurementFacility> taxes = applyGeneratedEdits(weekKey, generateTax(oWeekMovProcurementFacility), usedEditKeys);
                             for (SImportWeekMovProcurementFacility taxe : taxes) {
                                 oValid = new SValidateMovementWeekProcurementFacility(miClient, taxe);
 
@@ -1612,7 +1570,22 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                             }
                         }
                     }
-                    
+
+                    // Impuestos editados cuyo movimiento base ya no los genera: la edición manual prevalece
+                    for (SImportWeekMovProcurementFacility taxe : getUnusedGeneratedEdits(weekKey, SImportWeekMovProcurementFacility.GENERATED_TAX, usedEditKeys)) {
+                        SValidateMovementWeekProcurementFacility oValid = new SValidateMovementWeekProcurementFacility(miClient, taxe);
+
+                        if (oValid.isValid()) {
+                            maWeekMovProcurementFacility.add(taxe);
+                        } else {
+                            mbCanToAccount = false;
+                            countErros += 1;
+                            if(countErros < 10) {
+                                msErrorMessageToAccount += oValid.getErros();
+                            }
+                        }
+                    }
+
                     // Actualizar cada elemento de maWeekMovProcurementFacility
                     maWeekMovProcurementFacility.forEach(weekMov -> {
                         Integer sortingPosition = sortingPositionMap.get(weekMov.mnFacilitySeasonWeekId);
@@ -1620,10 +1593,12 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                             weekMov.mnSortingPosition = sortingPosition;
                         }
                     });
-                    
-                    ArrayList<SImportWeekMovProcurementFacility> counterpart = genereateCounterpart(oBatchWeekMovProcurementFacility, maWeekMovProcurementFacility);
+
+                    // Contrapartidas, con las ediciones manuales aplicadas
+                    ArrayList<SImportWeekMovProcurementFacility> counterpart = applyGeneratedEdits(weekKey, generateCounterpart(oBatchWeekMovProcurementFacility, maWeekMovProcurementFacility), usedEditKeys);
+                    counterpart.addAll(getUnusedGeneratedEdits(weekKey, SImportWeekMovProcurementFacility.GENERATED_COUNTERPART, usedEditKeys));
                     maWeekMovProcurementFacility.addAll(counterpart);
-                    
+
                     oBatchWeekMovProcurementFacility.setMaWeekMovProcurementFacility(maWeekMovProcurementFacility);
                     maBatchWeekMovProcurementFacility.add(oBatchWeekMovProcurementFacility);
                 }
@@ -1637,8 +1612,212 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         } catch (Exception e) {
             throw e;
         } finally {
-            
+
         }
+    }
+
+    /**
+     * Solicita al portal AME los movimientos (y la información de caja) de las semanas indicadas.
+     * @param facilities Semanas a consultar.
+     * @return Arreglo JSON con un nodo { info, data } por semana.
+     * @throws Exception
+     */
+    private JsonNode requestBatchMovements(final List<SImportProcurementFacility> facilities) throws Exception {
+        int company_id = miClient.getSession().getConfigCompany().getCompanyId();
+        StringBuilder jsonBody = new StringBuilder("[");
+
+        for (int i = 0; i < facilities.size(); i++) {
+            jsonBody
+                .append("{")
+                    .append("\"facility_season_week_id\": ").append(facilities.get(i).FacilitySeasonWeekId).append(", ")
+                    .append("\"company_id\": ").append(company_id).append(", ")
+                    .append("\"accounting_type_id\": ").append(facilities.get(i).accountingTypeId)
+                .append("}");
+
+            if (i < (facilities.size() - 1)) {
+                jsonBody.append(",");
+            }
+        }
+        jsonBody.append("]");
+
+        ObjectMapper mapper = new ObjectMapper();
+        String cleanToken = sAmeToken.trim().replaceAll("^\"|\"$", "");
+        String responseBody = SExportUtils.requestSwapService(
+            "",
+            msSyncUrlGetMovements,
+            SHttpConsts.METHOD_POST,
+            jsonBody.toString(),
+            "Bearer " + cleanToken,
+            "",
+            SSwapConsts.TIME_30_SEC
+        );
+
+        JsonNode responseJson = mapper.readTree(responseBody);
+
+        if (responseJson.has("error")) {
+            throw new Exception("Portal ame respondió: " + responseBody);
+        }
+
+        return responseJson;
+    }
+
+    /**
+     * Lee el encabezado (info) de una semana devuelto por el portal AME.
+     * @param info Nodo info.
+     * @return Lote de la semana, sin movimientos.
+     */
+    private SImportedBatchWeekMovProcurementFacility parseBatchInfo(final JsonNode info) {
+        SImportedBatchWeekMovProcurementFacility batch = new SImportedBatchWeekMovProcurementFacility();
+        batch.setMnFacilitySeasonWeekId(info.get("facility_season_week_id").asInt());
+        batch.setMnProcurementId(info.get("facility_id").asInt());
+        batch.setMsProcurementName(info.get("facility_name").asText());
+        batch.setMnWeekNumebr(info.get("week_number").asInt());
+        batch.setMnAccountingTypeId(info.get("accounting_type_id").asInt());
+
+        JsonNode cashHolding = info.path("cash_holding");
+        if (!cashHolding.isEmpty()) {
+            batch.setMnCashHoldingIdCob(cashHolding.get("id_cob").asInt());
+            batch.setMnCashHoldingIdEnt(cashHolding.get("id_ent").asInt());
+        } else {
+            batch.setMnCashHoldingIdCob(0);
+            batch.setMnCashHoldingIdEnt(0);
+        }
+
+        return batch;
+    }
+
+    /**
+     * Obtiene del portal AME el encabezado de una semana (bodega, número de semana y caja),
+     * necesario para generar sus contrapartidas.
+     * @param facility Semana.
+     * @return Lote de la semana, sin movimientos.
+     * @throws Exception
+     */
+    public SImportedBatchWeekMovProcurementFacility requestBatchHeader(final SImportProcurementFacility facility) throws Exception {
+        ArrayList<SImportProcurementFacility> facilities = new ArrayList<>();
+        facilities.add(facility);
+
+        JsonNode responseJson = requestBatchMovements(facilities);
+
+        for (JsonNode jsonNode : responseJson) {
+            JsonNode info = jsonNode.get("info");
+            if (info != null && info.get("facility_season_week_id").asInt() == facility.FacilitySeasonWeekId && info.get("accounting_type_id").asInt() == facility.accountingTypeId) {
+                return parseBatchInfo(info);
+            }
+        }
+
+        throw new Exception("El portal AME no devolvió la información de la semana " + facility.WeekMonthNumber + " de la bodega " + facility.ProcurementFacilityName + ".");
+    }
+
+    /**
+     * Clave de una semana para las ediciones manuales de renglones generados.
+     * @param facilitySeasonWeekId
+     * @param accountingTypeId
+     * @return
+     */
+    public static String getWeekKey(final int facilitySeasonWeekId, final int accountingTypeId) {
+        return facilitySeasonWeekId + "_" + accountingTypeId;
+    }
+
+    /**
+     * Guarda (en memoria) la edición manual de un renglón generado. Prevalece sobre el renglón recalculado
+     * hasta que se cierre la pantalla de bodegas.
+     * @param facilitySeasonWeekId
+     * @param accountingTypeId
+     * @param row Renglón generado editado.
+     */
+    public void saveGeneratedEdit(final int facilitySeasonWeekId, final int accountingTypeId, final SImportWeekMovProcurementFacility row) {
+        if (row == null || !row.isGenerated() || row.msGeneratedKey.isEmpty()) {
+            return;
+        }
+
+        moGeneratedEdits
+                .computeIfAbsent(getWeekKey(facilitySeasonWeekId, accountingTypeId), k -> new LinkedHashMap<>())
+                .put(row.msGeneratedKey, row.duplicate());
+    }
+
+    /**
+     * Reemplaza los renglones generados que tengan una edición manual por dicha edición.
+     * @param weekKey Clave de la semana.
+     * @param generated Renglones recién generados.
+     * @param usedEditKeys Acumula las claves de las ediciones aplicadas.
+     * @return Renglones con las ediciones aplicadas.
+     */
+    private ArrayList<SImportWeekMovProcurementFacility> applyGeneratedEdits(final String weekKey, final ArrayList<SImportWeekMovProcurementFacility> generated, final Set<String> usedEditKeys) {
+        LinkedHashMap<String, SImportWeekMovProcurementFacility> edits = moGeneratedEdits.get(weekKey);
+
+        if (edits == null || edits.isEmpty()) {
+            return generated;
+        }
+
+        ArrayList<SImportWeekMovProcurementFacility> result = new ArrayList<>();
+
+        for (SImportWeekMovProcurementFacility row : generated) {
+            SImportWeekMovProcurementFacility edited = edits.get(row.msGeneratedKey);
+
+            if (edited != null) {
+                result.add(edited.duplicate());
+                usedEditKeys.add(row.msGeneratedKey);
+            }
+            else {
+                result.add(row);
+            }
+        }
+
+        return result;
+    }
+
+    /**
+     * Ediciones manuales que ya no corresponden a ningún renglón generado (p. ej., se quitó el IVA del movimiento base).
+     * Como la edición manual prevalece, se siguen incluyendo.
+     * @param weekKey Clave de la semana.
+     * @param generatedType Tipo de renglón generado.
+     * @param usedEditKeys Claves de las ediciones ya aplicadas; se le agregan las devueltas.
+     * @return
+     */
+    private ArrayList<SImportWeekMovProcurementFacility> getUnusedGeneratedEdits(final String weekKey, final int generatedType, final Set<String> usedEditKeys) {
+        ArrayList<SImportWeekMovProcurementFacility> result = new ArrayList<>();
+        LinkedHashMap<String, SImportWeekMovProcurementFacility> edits = moGeneratedEdits.get(weekKey);
+
+        if (edits != null) {
+            for (Map.Entry<String, SImportWeekMovProcurementFacility> entry : edits.entrySet()) {
+                if (entry.getValue().mnGeneratedType == generatedType && !usedEditKeys.contains(entry.getKey())) {
+                    result.add(entry.getValue().duplicate());
+                    usedEditKeys.add(entry.getKey());
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /**
+     * Genera los renglones de impuestos y contrapartidas de una semana para su vista previa,
+     * con las ediciones manuales aplicadas.
+     * @param batch Encabezado de la semana (ver requestBatchHeader).
+     * @param baseMovements Movimientos de la semana que vienen del portal.
+     * @return Renglones generados: primero impuestos, después contrapartidas.
+     */
+    public ArrayList<SImportWeekMovProcurementFacility> buildGeneratedMovements(final SImportedBatchWeekMovProcurementFacility batch, final List<SImportWeekMovProcurementFacility> baseMovements) {
+        String weekKey = getWeekKey(batch.getMnFacilitySeasonWeekId(), batch.getMnAccountingTypeId());
+        Set<String> usedEditKeys = new HashSet<>();
+        ArrayList<SImportWeekMovProcurementFacility> taxes = new ArrayList<>();
+
+        for (SImportWeekMovProcurementFacility base : baseMovements) {
+            taxes.addAll(applyGeneratedEdits(weekKey, generateTax(base), usedEditKeys));
+        }
+        taxes.addAll(getUnusedGeneratedEdits(weekKey, SImportWeekMovProcurementFacility.GENERATED_TAX, usedEditKeys));
+
+        ArrayList<SImportWeekMovProcurementFacility> allMovements = new ArrayList<>(baseMovements);
+        allMovements.addAll(taxes);
+
+        ArrayList<SImportWeekMovProcurementFacility> counterparts = applyGeneratedEdits(weekKey, generateCounterpart(batch, allMovements), usedEditKeys);
+        counterparts.addAll(getUnusedGeneratedEdits(weekKey, SImportWeekMovProcurementFacility.GENERATED_COUNTERPART, usedEditKeys));
+
+        ArrayList<SImportWeekMovProcurementFacility> result = new ArrayList<>(taxes);
+        result.addAll(counterparts);
+
+        return result;
     }
     
     /**
@@ -2305,7 +2484,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
      * @param oBatchWeekMovProcurementFacility 
      * @param maWeekMovProcurementFacility 
      */
-    private ArrayList<SImportWeekMovProcurementFacility> genereateCounterpart(
+    private ArrayList<SImportWeekMovProcurementFacility> generateCounterpart(
             SImportedBatchWeekMovProcurementFacility oBatchWeekMovProcurementFacility, 
             ArrayList<SImportWeekMovProcurementFacility> maWeekMovProcurementFacility 
     ) {
@@ -2317,7 +2496,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         double entrada_caja_deudores = 0;
         double entrada_caja_acreedores = 0;
         double caja_x = 0;
-        String concept = "";
         ArrayList<SImportWeekMovProcurementFacility> maCounterpart = new ArrayList<>();
         int sortingPosition = 0;
         
@@ -2379,137 +2557,83 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         }
         
         SImportWeekMovProcurementFacility mov = getAccountByAccCash(oBatchWeekMovProcurementFacility.getMnCashHoldingIdCob(), oBatchWeekMovProcurementFacility.getMnCashHoldingIdEnt());
-        
+
+        if (mov == null) {
+            Logger.getLogger(SDialogImportProcurementFacility.class.getName()).log(Level.SEVERE, "No se encontró la cuenta de caja para las contrapartidas de la semana {0}.", oBatchWeekMovProcurementFacility.getMnWeekNumebr());
+            return maCounterpart;
+        }
+
+        int week = oBatchWeekMovProcurementFacility.getMnWeekNumebr();
+        String facility = oBatchWeekMovProcurementFacility.getMsProcurementName();
+
         if (caja_central != 0) {
-            SImportWeekMovProcurementFacility counterpart = new SImportWeekMovProcurementFacility();
-        
-            counterpart.setMnSortingPosition(sortingPosition);
-            counterpart.setDataAccount(mov.getDataAccount());
-            counterpart.setDataAccountMajor(mov.getDataAccountMajor());
-            counterpart.setCurrency(mov.getCurrency().Id, mov.getCurrency().Code, mov.getCurrency().Name);
-            counterpart.setMovement_date(new Date());
-            counterpart.setDataAccountCash(mov.getDataAccountCash());
-            
-            concept = "CAJA CENTRAL SEMANA " + oBatchWeekMovProcurementFacility.getMnWeekNumebr();
-            counterpart.setConcept(concept);
-            counterpart.setHaber(caja_central);
-            counterpart.setDataBizPartner(mov.getDataBizPartner());
-            maCounterpart.add(counterpart);
+            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "caja_central", "CAJA CENTRAL SEMANA " + week, 0, caja_central));
         }
         if (salida_caja_compras != 0) {
-            SImportWeekMovProcurementFacility counterpart = new SImportWeekMovProcurementFacility();
-        
-            counterpart.setMnSortingPosition(sortingPosition);
-            counterpart.setDataAccount(mov.getDataAccount());
-            counterpart.setDataAccountMajor(mov.getDataAccountMajor());
-            counterpart.setCurrency(mov.getCurrency().Id, mov.getCurrency().Code, mov.getCurrency().Name);
-            counterpart.setMovement_date(new Date());
-            counterpart.setDataAccountCash(mov.getDataAccountCash());
-            
-            concept = "SALIDA CAJA " + oBatchWeekMovProcurementFacility.getMsProcurementName() + " X COMPRAS SEMANA " + oBatchWeekMovProcurementFacility.getMnWeekNumebr();
-            counterpart.setConcept(concept);
-            counterpart.setHaber(salida_caja_compras);
-            counterpart.setDataBizPartner(mov.getDataBizPartner());
-            maCounterpart.add(counterpart);
+            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "salida_caja_compras", "SALIDA CAJA " + facility + " X COMPRAS SEMANA " + week, 0, salida_caja_compras));
         }
         if (salida_caja_gastos != 0) {
-            SImportWeekMovProcurementFacility counterpart = new SImportWeekMovProcurementFacility();
-        
-            counterpart.setMnSortingPosition(sortingPosition);
-            counterpart.setDataAccount(mov.getDataAccount());
-            counterpart.setDataAccountMajor(mov.getDataAccountMajor());
-            counterpart.setCurrency(mov.getCurrency().Id, mov.getCurrency().Code, mov.getCurrency().Name);
-            counterpart.setMovement_date(new Date());
-            counterpart.setDataAccountCash(mov.getDataAccountCash());
-            
-            concept = "SALIDA CAJA " + oBatchWeekMovProcurementFacility.getMsProcurementName() + " X GASTOS SEMANA " + oBatchWeekMovProcurementFacility.getMnWeekNumebr();
-            counterpart.setConcept(concept);
-            counterpart.setHaber(salida_caja_gastos);
-            counterpart.setDataBizPartner(mov.getDataBizPartner());
-            maCounterpart.add(counterpart);
+            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "salida_caja_gastos", "SALIDA CAJA " + facility + " X GASTOS SEMANA " + week, 0, salida_caja_gastos));
         }
         if (salida_caja_deudores != 0) {
-            SImportWeekMovProcurementFacility counterpart = new SImportWeekMovProcurementFacility();
-        
-            counterpart.setMnSortingPosition(sortingPosition);
-            counterpart.setDataAccount(mov.getDataAccount());
-            counterpart.setDataAccountMajor(mov.getDataAccountMajor());
-            counterpart.setCurrency(mov.getCurrency().Id, mov.getCurrency().Code, mov.getCurrency().Name);
-            counterpart.setMovement_date(new Date());
-            counterpart.setDataAccountCash(mov.getDataAccountCash());
-            
-            concept = "SALIDA CAJA" + oBatchWeekMovProcurementFacility.getMsProcurementName() + " X DEUDORES SEMANA " + oBatchWeekMovProcurementFacility.getMnWeekNumebr();
-            counterpart.setConcept(concept);
-            counterpart.setHaber(salida_caja_deudores);
-            counterpart.setDataBizPartner(mov.getDataBizPartner());
-            maCounterpart.add(counterpart);
+            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "salida_caja_deudores", "SALIDA CAJA" + facility + " X DEUDORES SEMANA " + week, 0, salida_caja_deudores));
         }
         if (salida_caja_acreedores != 0) {
-            SImportWeekMovProcurementFacility counterpart = new SImportWeekMovProcurementFacility();
-        
-            counterpart.setMnSortingPosition(sortingPosition);
-            counterpart.setDataAccount(mov.getDataAccount());
-            counterpart.setDataAccountMajor(mov.getDataAccountMajor());
-            counterpart.setCurrency(mov.getCurrency().Id, mov.getCurrency().Code, mov.getCurrency().Name);
-            counterpart.setMovement_date(new Date());
-            counterpart.setDataAccountCash(mov.getDataAccountCash());
-            
-            concept = "SALIDA CAJA " + oBatchWeekMovProcurementFacility.getMsProcurementName() + " X ACREEDORES SEMANA " + oBatchWeekMovProcurementFacility.getMnWeekNumebr();
-            counterpart.setConcept(concept);
-            counterpart.setHaber(salida_caja_acreedores);
-            counterpart.setDataBizPartner(mov.getDataBizPartner());
-            maCounterpart.add(counterpart);
+            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "salida_caja_acreedores", "SALIDA CAJA " + facility + " X ACREEDORES SEMANA " + week, 0, salida_caja_acreedores));
         }
         if (entrada_caja_deudores != 0) {
-            SImportWeekMovProcurementFacility counterpart = new SImportWeekMovProcurementFacility();
-        
-            counterpart.setMnSortingPosition(sortingPosition);
-            counterpart.setDataAccount(mov.getDataAccount());
-            counterpart.setDataAccountMajor(mov.getDataAccountMajor());
-            counterpart.setCurrency(mov.getCurrency().Id, mov.getCurrency().Code, mov.getCurrency().Name);
-            counterpart.setMovement_date(new Date());
-            counterpart.setDataAccountCash(mov.getDataAccountCash());
-            
-            concept = "ENTRADA CAJA " + oBatchWeekMovProcurementFacility.getMsProcurementName() + " X DEUDORES SEMANA " + oBatchWeekMovProcurementFacility.getMnWeekNumebr();
-            counterpart.setConcept(concept);
-            counterpart.setDebe(entrada_caja_deudores);
-            counterpart.setDataBizPartner(mov.getDataBizPartner());
-            maCounterpart.add(counterpart);
+            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "entrada_caja_deudores", "ENTRADA CAJA " + facility + " X DEUDORES SEMANA " + week, entrada_caja_deudores, 0));
         }
         if (entrada_caja_acreedores != 0) {
-            SImportWeekMovProcurementFacility counterpart = new SImportWeekMovProcurementFacility();
-        
-            counterpart.setMnSortingPosition(sortingPosition);
-            counterpart.setDataAccount(mov.getDataAccount());
-            counterpart.setDataAccountMajor(mov.getDataAccountMajor());
-            counterpart.setCurrency(mov.getCurrency().Id, mov.getCurrency().Code, mov.getCurrency().Name);
-            counterpart.setMovement_date(new Date());
-            counterpart.setDataAccountCash(mov.getDataAccountCash());
-            
-            concept = "ENTRADA CAJA " + oBatchWeekMovProcurementFacility.getMsProcurementName() + " X ACREEDORES SEMANA " + oBatchWeekMovProcurementFacility.getMnWeekNumebr();
-            counterpart.setConcept(concept);
-            counterpart.setDebe(entrada_caja_acreedores);
-            counterpart.setDataBizPartner(mov.getDataBizPartner());
-            maCounterpart.add(counterpart);
+            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "entrada_caja_acreedor", "ENTRADA CAJA " + facility + " X ACREEDORES SEMANA " + week, entrada_caja_acreedores, 0));
         }
         if (caja_x != 0) {
-            SImportWeekMovProcurementFacility counterpart = new SImportWeekMovProcurementFacility();
-        
-            counterpart.setMnSortingPosition(sortingPosition);
-            counterpart.setDataAccount(mov.getDataAccount());
-            counterpart.setDataAccountMajor(mov.getDataAccountMajor());
-            counterpart.setCurrency(mov.getCurrency().Id, mov.getCurrency().Code, mov.getCurrency().Name);
-            counterpart.setMovement_date(new Date());
-            counterpart.setDataAccountCash(mov.getDataAccountCash());
-            
-            concept = "CAJA X SEMANA " + oBatchWeekMovProcurementFacility.getMnWeekNumebr();
-            counterpart.setConcept(concept);
-            counterpart.setDebe(caja_x);
-            counterpart.setDataBizPartner(mov.getDataBizPartner());
-            maCounterpart.add(counterpart);
+            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "caja_x", "CAJA X SEMANA " + week, caja_x, 0));
         }
-        
+
         return maCounterpart;
+    }
+
+    /**
+     * Crea un renglón de contrapartida.
+     * @param batch Encabezado de la semana.
+     * @param mov Renglón con la cuenta de caja (ver getAccountByAccCash).
+     * @param sortingPosition
+     * @param category Categoría de la contrapartida (también forma su clave de edición).
+     * @param concept
+     * @param debe
+     * @param haber
+     * @return
+     */
+    private SImportWeekMovProcurementFacility createCounterpart(final SImportedBatchWeekMovProcurementFacility batch, final SImportWeekMovProcurementFacility mov,
+            final int sortingPosition, final String category, final String concept, final double debe, final double haber) {
+        SImportWeekMovProcurementFacility counterpart = new SImportWeekMovProcurementFacility();
+
+        counterpart.mnGeneratedType = SImportWeekMovProcurementFacility.GENERATED_COUNTERPART;
+        counterpart.msGeneratedKey = "CP_" + category;
+        counterpart.setMnFacilitySeasonWeekId(batch.getMnFacilitySeasonWeekId());
+        counterpart.setMnSortingPosition(sortingPosition);
+        counterpart.setDataAccount(mov.getDataAccount());
+        counterpart.setDataAccountMajor(mov.getDataAccountMajor());
+        counterpart.setCurrency(mov.getCurrency().Id, mov.getCurrency().Code, mov.getCurrency().Name);
+        counterpart.setMovement_date(new Date());
+        counterpart.setDataAccountCash(mov.getDataAccountCash());
+        counterpart.setConcept(concept);
+        counterpart.setDebe(debe);
+        counterpart.setHaber(haber);
+        counterpart.setDataBizPartner(mov.getDataBizPartner());
+
+        // Valores vacíos para que el renglón se pueda mostrar y editar como un movimiento normal
+        counterpart.setItem(0, "", "");
+        counterpart.setItemPurchaseExpense(0, "", "");
+        counterpart.setItemAuxPurchaseExpense(0, "", "");
+        counterpart.setTaxKeyIva16(new int[] {});
+        counterpart.setTaxKeyIva0(new int[] {});
+        counterpart.setTaxKeyExcento(new int[] {});
+        counterpart.setTaxKeyRetention1(new int[] {});
+        counterpart.setTaxKeyRetention2(new int[] {});
+
+        return counterpart;
     }
     
     /**
@@ -2621,8 +2745,9 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 oMov.setDebe(oMov.getTaxableBase16());
             }
             
+            oMov.setConcept(composeTaxConcept("IVA PAGADO 16%", oWeekMovProcurementFacility.getConcept()));
+
             if (Arrays.equals(oMov.getTaxKeyIva16(), TaxKeyIva16)) {
-                oMov.setConcept("IVA PAGADO 16%" + (oMov.getConcept() == null || oMov.getConcept().trim().isEmpty() ? "" : " - " + oMov.getConcept().trim()));
                 oMov.setDataAccount(oMov.getAccIva16());
                 oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
             }
@@ -2656,8 +2781,9 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 oMov.setDebe(oMov.getTaxableBase0());
             }
             
+            oMov.setConcept(composeTaxConcept("IVA TASA 0%", oWeekMovProcurementFacility.getConcept()));
+
             if (Arrays.equals(oMov.getTaxKeyIva0(), TaxKeyIva16)) {
-                oMov.setConcept("IVA PAGADO 16%" + (oMov.getConcept() == null || oMov.getConcept().trim().isEmpty() ? "" : " - " + oMov.getConcept().trim()));
                 oMov.setDataAccount(oMov.getAccIva16());
                 oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
             }
@@ -2690,8 +2816,9 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 oMov.setDebe(oMov.getTaxableBaseExcento());
             }
             
+            oMov.setConcept(composeTaxConcept("IVA EXENTO", oWeekMovProcurementFacility.getConcept()));
+
             if (Arrays.equals(oMov.getTaxKeyExcento(), TaxKeyIva16)) {
-                oMov.setConcept("IVA PAGADO 16%" + (oMov.getConcept() == null || oMov.getConcept().trim().isEmpty() ? "" : " - " + oMov.getConcept().trim()));
                 oMov.setDataAccount(oMov.getAccIva16());
                 oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
             }
@@ -2716,7 +2843,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             SImportWeekMovProcurementFacility oMov = new SImportWeekMovProcurementFacility(oWeekMovProcurementFacility);
             oMov.setDebe(0);
             oMov.setHaber(oMov.getRetention1());
-            oMov.setConcept("RET. ISR ADMINISTRACIÓN");
+            oMov.setConcept(composeTaxConcept("RET. ISR ADMINISTRACIÓN", oWeekMovProcurementFacility.getConcept()));
             oMov.setDataAccount(oMov.getAccRetention1());
             oMov.setDataAccountMajor(oMov.getAccLedgerRetention1());
             oMov.setItem(0, "", "");
@@ -2738,6 +2865,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             SImportWeekMovProcurementFacility oMov = new SImportWeekMovProcurementFacility(oWeekMovProcurementFacility);
             oMov.setDebe(0);
             oMov.setHaber(oMov.getRetention2());
+            oMov.setConcept(composeTaxConcept("RETENCIÓN", oWeekMovProcurementFacility.getConcept()));
             oMov.setItem(0, "", "");
             oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
@@ -2755,7 +2883,25 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             oMov.setIsRetention2(true);
             maTaxes.add(oMov);
         }
-        
+
+        // Marcar como renglones generados, con una clave estable (tipo de impuesto + movimiento base) para conservar sus ediciones
+        for (SImportWeekMovProcurementFacility tax : maTaxes) {
+            String kind = tax.getIsIva16() ? "IVA16" : tax.getIsIva0() ? "IVA0" : tax.getIsIvaExcento() ? "IVAEXC" : tax.getIsRetention1() ? "RET1" : "RET2";
+            tax.mnGeneratedType = SImportWeekMovProcurementFacility.GENERATED_TAX;
+            tax.msGeneratedKey = kind + "_" + oWeekMovProcurementFacility.Id;
+        }
+
         return maTaxes;
+    }
+
+    /**
+     * Concepto de un renglón de impuesto: etiqueta del impuesto + concepto del movimiento del que procede.
+     * Ejemplo: "IVA TASA 0% - COMPRA DE AGUACATE".
+     * @param taxLabel Etiqueta del impuesto.
+     * @param baseConcept Concepto del movimiento base.
+     * @return
+     */
+    private static String composeTaxConcept(final String taxLabel, final String baseConcept) {
+        return taxLabel + (baseConcept == null || baseConcept.trim().isEmpty() ? "" : " - " + baseConcept.trim());
     }
 }

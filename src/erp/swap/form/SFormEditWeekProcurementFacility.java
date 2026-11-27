@@ -881,7 +881,9 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
                 }
             }
             
-            if (validation.isValid()) {
+            // Solo los movimientos del portal deben usar cuentas del catálogo del portal;
+            // los renglones generados (impuestos, retenciones, contrapartidas) usan cuentas propias de SIIE
+            if (validation.isValid() && !oWeekProcurementFacility.isGenerated()) {
                 boolean existe = maImportedAccountingaccount.stream()
                     .anyMatch(account -> account.code.equals(moAccountPanel.getSelectedDataAccount().getPkAccountIdXXX()));
 
@@ -970,6 +972,10 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     
     private void setData(SImportWeekMovProcurementFacility weekProcurementFacility) {
         oWeekProcurementFacility = weekProcurementFacility;
+
+        // El item solo es obligatorio en los movimientos de la semana (portal); no en los renglones generados (impuestos, retenciones, contrapartidas)
+        moItem.setMandatory(!weekProcurementFacility.isGenerated());
+
         moConcept.setValue(oWeekProcurementFacility.Concept);
         moReference.setValue(oWeekProcurementFacility.Reference);
         moDebe.setValue(oWeekProcurementFacility.Debe);
@@ -1000,7 +1006,8 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moItem1.setValue(new int[] {oWeekProcurementFacility.ItemPurchaseExpense.Id});
         moItem2.setValue(new int[] {oWeekProcurementFacility.ItemAuxPurchaseExpense.Id});
         moAccountPanel.setSelectedAccount(new SAccount(weekProcurementFacility.getDataAccount(), ((SDataParamsCompany) miClient.getSession().getConfigCompany()).getMaskAccount()));
-        moCostCenterPanel.setSelectedAccount(new SAccount(weekProcurementFacility.getDataCostCenter(), ((SDataParamsCompany) miClient.getSession().getConfigCompany()).getMaskCostCenter()));
+        moCostCenterPanel.setSelectedAccount(weekProcurementFacility.getDataCostCenter() == null ? null : // los renglones generados (impuestos, contrapartidas) no tienen centro de costo
+                new SAccount(weekProcurementFacility.getDataCostCenter(), ((SDataParamsCompany) miClient.getSession().getConfigCompany()).getMaskCostCenter()));
         moCurrencyId.setSelectedIndex(1);
         isResetForm = false;
         
@@ -1157,12 +1164,15 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
 
     @Override
     public void actionPerformed(java.awt.event.ActionEvent e) {
-        JButton button = (JButton) e.getSource();
-        if (button == jbFkBizPartnerId_nr) {
-            actionjbFkBizPartnerId_nr();
-        } 
-        else if (button == jbFkEntityId_n) {
-            actionFkEntityId_n();
+        // Los campos de texto también disparan este evento al presionar Enter: solo se atienden los botones
+        if (e.getSource() instanceof JButton) {
+            JButton button = (JButton) e.getSource();
+            if (button == jbFkBizPartnerId_nr) {
+                actionjbFkBizPartnerId_nr();
+            }
+            else if (button == jbFkEntityId_n) {
+                actionFkEntityId_n();
+            }
         }
     }
 
@@ -1355,7 +1365,9 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
                 
                 if (isResetForm) {
                     SDataAccountCash accountCash = oWeekProcurementFacility.getDataAccountCash();
-                    moFieldFkEntityId_n.setFieldValue(new int[] { accountCash.getPkCompanyBranchId(), accountCash.getPkAccountCashId() });
+                    if (accountCash != null) {
+                        moFieldFkEntityId_n.setFieldValue(new int[] { accountCash.getPkCompanyBranchId(), accountCash.getPkAccountCashId() });
+                    }
                 }
             }
             else {

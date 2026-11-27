@@ -67,7 +67,18 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
             "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"
         };
     
+    /** Renglón que viene del portal AME. */
+    public static final int GENERATED_NONE = 0;
+    /** Renglón de impuesto generado por SIIE (IVA, retenciones). */
+    public static final int GENERATED_TAX = 1;
+    /** Renglón de contrapartida generado por SIIE. */
+    public static final int GENERATED_COUNTERPART = 2;
+
     public int Id;
+    /** Origen del renglón: GENERATED_NONE, GENERATED_TAX o GENERATED_COUNTERPART. */
+    public int mnGeneratedType = GENERATED_NONE;
+    /** Clave estable del renglón generado, para conservar sus ediciones manuales entre regeneraciones. */
+    public String msGeneratedKey = "";
     public Date Movement_date;
     public String Concept;
     public String Reference;
@@ -306,14 +317,52 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
         this.TaxKeyIva0 = (otra.TaxKeyIva0 != null) ? otra.TaxKeyIva0.clone() : new int[]{};
         this.TaxKeyExcento = (otra.TaxKeyExcento != null) ? otra.TaxKeyExcento.clone() : new int[]{};
         this.TaxKeyRetention1 = (otra.TaxKeyRetention1 != null) ? otra.TaxKeyRetention1.clone() : new int[]{};
+        this.TaxKeyRetention2 = (otra.TaxKeyRetention2 != null) ? otra.TaxKeyRetention2.clone() : new int[]{};
 
         this.taxableBase16 = otra.taxableBase16;
         this.taxableBase0 = otra.taxableBase0;
         this.taxableBaseExcento = otra.taxableBaseExcento;
-        
+
         this.mnSortingPosition = otra.mnSortingPosition;
         this.mnFacilitySeasonWeekId = otra.mnFacilitySeasonWeekId;
+
+        // totalSinIva no se copia a propósito: los renglones de impuesto copiados deben contabilizar su propio Debe
+        this.mnGeneratedType = otra.mnGeneratedType;
+        this.msGeneratedKey = otra.msGeneratedKey;
     }
+
+    /**
+     * Copia completa, incluido totalSinIva (el constructor de copia lo omite a propósito).
+     * @return
+     */
+    public SImportWeekMovProcurementFacility duplicate() {
+        SImportWeekMovProcurementFacility copy = new SImportWeekMovProcurementFacility(this);
+        copy.totalSinIva = this.totalSinIva;
+        return copy;
+    }
+
+    public boolean isGenerated() { return mnGeneratedType != GENERATED_NONE; }
+
+    /**
+     * Recalcula totalSinIva con la misma fórmula que se usa al leer el movimiento del portal.
+     * Se usa después de editar un movimiento en pantalla.
+     */
+    public void recalcTotalSinIva() {
+        boolean hasTaxes = impuesto16 != 0 || taxableBase16 != 0 || impuesto0 != 0 || taxableBase0 != 0 || impuestoExcento != 0 || taxableBaseExcento != 0;
+
+        if (hasTaxes) {
+            totalSinIva = Debe - ( impuesto16 != 0 ? impuesto16 : taxableBase16 ) - ( impuesto0 != 0 ? impuesto0 : taxableBase0 ) - ( impuestoExcento != 0 ? impuestoExcento : taxableBaseExcento );
+        }
+        else {
+            totalSinIva = 0;
+        }
+    }
+
+    /**
+     * Importe que se lleva al cargo de la póliza (misma regla que en la contabilización).
+     * @return
+     */
+    public double getAccountingDebit() { return totalSinIva != 0 ? totalSinIva : Debe; }
     
     @SuppressWarnings("deprecation")
     public SImportWeekMovProcurementFacility(final JsonNode docNode, final Statement statement, SClientInterface miClient, SImportProcurementFacility procurementFacility) throws ParseException, Exception {
@@ -553,8 +602,8 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
                     retention2 = oRetention2.get("impuesto").asDouble();
                 }
                 
-                totalSinIva = Debe - ( impuesto16 != 0 ? impuesto16 : taxableBase16 ) - ( impuesto0 != 0 ? impuesto0 : taxableBase0 ) - ( impuestoExcento != 0 ? impuestoExcento : taxableBaseExcento );
-                subtotal16 = Debe - ( impuesto16 != 0 ? impuesto16 : taxableBase16 ) - ( impuesto0 != 0 ? impuesto0 : taxableBase0 ) - ( impuestoExcento != 0 ? impuestoExcento : taxableBaseExcento );
+                totalSinIva = SLibUtils.roundAmount ( Debe - ( impuesto16 != 0 ? impuesto16 : taxableBase16 ) - ( impuesto0 != 0 ? impuesto0 : taxableBase0 ) - ( impuestoExcento != 0 ? impuestoExcento : taxableBaseExcento ) );
+                subtotal16 = SLibUtils.roundAmount ( Debe - ( impuesto16 != 0 ? impuesto16 : taxableBase16 ) - ( impuesto0 != 0 ? impuesto0 : taxableBase0 ) - ( impuestoExcento != 0 ? impuestoExcento : taxableBaseExcento ) );
             }
         }
         
@@ -780,10 +829,10 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
                 }
                 break;
             case 8:
-                value = oDataAccount.getCode();
+                value = oDataAccount != null ? oDataAccount.getCode() : "";
                 break;
             case 9:
-                value = oDataAccount.getAccount();
+                value = oDataAccount != null ? oDataAccount.getAccount() : "";
                 break;
             case 10:
                 value = Fiscal_id;
@@ -804,13 +853,25 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
                 value = Stock_in;
                 break;
             case 16:
-                value = Movement_type.Name;
+                value = Movement_type != null ? Movement_type.Name : "";
                 break;
             case 17:
-                value = Item.Code;
+                value = Item != null ? Item.Code : "";
                 break;
             case 18:
-                value = Item.Name;
+                value = Item != null ? Item.Name : "";
+                break;
+            case 19:
+                switch (mnGeneratedType) {
+                    case GENERATED_TAX:
+                        value = "Impuesto (generado)";
+                        break;
+                    case GENERATED_COUNTERPART:
+                        value = "Contrapartida (generada)";
+                        break;
+                    default:
+                        value = "Portal";
+                }
                 break;
             default:
             // nothing
@@ -1063,8 +1124,8 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
 
         subtotal0 = SLibUtils.roundAmount(sub0AContabilizar);
 
-        taxableBase16 = subtotal16;
-        taxableBase0 = subtotal0;
+        taxableBase16 = SLibUtils.roundAmount(subtotal16);
+        taxableBase0 = SLibUtils.roundAmount(subtotal0);
 
         totalSinIva = Debe - ( impuesto16 != 0 ? impuesto16 : taxableBase16 ) - ( impuesto0 != 0 ? impuesto0 : taxableBase0 ) - ( impuestoExcento != 0 ? impuestoExcento : taxableBaseExcento );
         retention1 = ameRetention;
