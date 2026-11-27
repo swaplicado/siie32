@@ -974,7 +974,8 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         oWeekProcurementFacility = weekProcurementFacility;
 
         // El item solo es obligatorio en los movimientos de la semana (portal); no en los renglones generados (impuestos, retenciones, contrapartidas)
-        moItem.setMandatory(!weekProcurementFacility.isGenerated());
+        // ni en los movimientos con ítem DM, que se dejan sin ítem
+        moItem.setMandatory(!weekProcurementFacility.isGenerated() && !weekProcurementFacility.isSourceItemEmptied());
 
         moConcept.setValue(oWeekProcurementFacility.Concept);
         moReference.setValue(oWeekProcurementFacility.Reference);

@@ -1082,7 +1082,8 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                 jsonMovements
                 .append("{")
                     .append("\"id\": ").append(row.Id).append(",")
-                    .append("\"item_erp_id\": ").append(row.Item.Id).append(",")
+                    // Movimientos con ítem DM: el ítem se deja vacío en SIIE, pero al portal se le devuelve su ítem original
+                    .append("\"item_erp_id\": ").append(row.Item.Id == 0 && row.isSourceItemEmptied() ? row.moSourceItem.Id : row.Item.Id).append(",")
                     .append("\"concept\": \"").append(escapeJson(row.Concept)).append("\",")
                     .append("\"reference\": \"").append(escapeJson(row.Reference)).append("\",")
                     .append("\"unit_cost\": ").append(row.Unit_cost).append(",")

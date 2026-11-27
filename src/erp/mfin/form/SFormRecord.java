@@ -2616,7 +2616,7 @@ public class SFormRecord extends javax.swing.JDialog implements erp.lib.form.SFo
         moPaneGridEntries.setTableRowSelection(0);
 
         if (mbParamReadOnly || moRecord.getIsSystem() || moRecord.getIsAudited() || moRecord.getIsAuthorized() || !SDataUtilities.isPeriodOpen(miClient, moRecord.getDate())) {
-//            mbNonEditable = true;
+            mbNonEditable = true;
         }
 
         if (mbNonEditable) {
@@ -2634,7 +2634,7 @@ public class SFormRecord extends javax.swing.JDialog implements erp.lib.form.SFo
             jbEntryNew.setEnabled(false);
             jbEntryNewInsert.setEnabled(false);
             jbEntryNewCopy.setEnabled(false);
-            jbEntryEdit.setEnabled(false);
+            jbEntryEdit.setEnabled(true);
             jbEntryDelete.setEnabled(false);
             jbEntryMoveDown.setEnabled(false);
             jbEntryMoveUp.setEnabled(false);
@@ -3050,7 +3050,7 @@ public class SFormRecord extends javax.swing.JDialog implements erp.lib.form.SFo
                 //Comentado para mantener la versión anterior a la funcionalidad de contabilización de gastos de bodega
                 //jbEntryEdit.setEnabled(!jckIsSystem.isSelected() && !entry.getIsSystem() && !mbNonEditable);
                 //Se quito la restricción de no poder abrir el renglon si es de sistema
-                jbEntryEdit.setEnabled(!jckIsSystem.isSelected() && !mbNonEditable);
+                //jbEntryEdit.setEnabled(!jckIsSystem.isSelected() && !mbNonEditable);
                 jbEntryDelete.setEnabled(!jckIsSystem.isSelected() && (!entry.getIsSystem() || entry.getUserId() != 0) && !mbNonEditable);
             }
         }

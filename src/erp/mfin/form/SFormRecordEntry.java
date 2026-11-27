@@ -128,6 +128,8 @@ public class SFormRecordEntry extends javax.swing.JDialog implements erp.lib.for
 
     private String msXmlPath;
     private ArrayList<SDataCfdRecordRow> maCfdRecordRows = null;
+    
+    private boolean mbNonEditable = false;
 
     /** Creates new form SFormRecordEntry
      * @param client GUI client.
@@ -2431,7 +2433,7 @@ public class SFormRecordEntry extends javax.swing.JDialog implements erp.lib.for
         //Aregado el if para deshabilitar el boton de "Aceptar" si es renglon de sistema
         boolean canSave = moRecordEntry == null;
         if (moRecordEntry != null) {
-            canSave = !moRecordEntry.isRowSystem();
+            canSave = !moRecordEntry.isRowSystem() && !mbNonEditable;
         }
         
         if (canSave) {
@@ -3074,6 +3076,10 @@ public class SFormRecordEntry extends javax.swing.JDialog implements erp.lib.for
         }
 
         mbResetingForm = false;
+    }
+    
+    public void setNonEditable (boolean nonEditable) {
+        mbNonEditable = nonEditable;
     }
 
     @Override

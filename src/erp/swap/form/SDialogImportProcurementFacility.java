@@ -52,9 +52,9 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,6 +70,7 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import javax.swing.event.ListSelectionEvent;
 import javax.swing.event.ListSelectionListener;
@@ -764,22 +765,89 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             msSyncUrlGetMovements = syncHost + SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_BATCH_MOVEMENTS, SSwapConsts.CFG_ATT_URL);
             msSyncUrlPostToggleAccounting = syncHost + SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_TOGGLE_ACCOUNTING, SSwapConsts.CFG_ATT_URL);
             
-            ArrayList<String> arrPkAccTaxIva16 = SAuthJsonUtils.getValueOfElementAsTextArray(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "1");
-            ArrayList<String> arrPkAccTaxIva0 = SAuthJsonUtils.getValueOfElementAsTextArray(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "2");
-            TaxKeyIva16 = new int[] { Integer.valueOf(arrPkAccTaxIva16.get(0)), Integer.valueOf(arrPkAccTaxIva16.get(1)) };
-            TaxKeyIva0 = new int[] { Integer.valueOf(arrPkAccTaxIva0.get(0)), Integer.valueOf(arrPkAccTaxIva0.get(1)) };
+            TaxKeyIva16 = readTaxKey(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "1");
+            TaxKeyIva0 = readTaxKey(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "2");
         }
         catch (Exception e) {
+            e.printStackTrace();
             SLibUtils.showException(this, e);
         }
     }
 
+    /**
+     * Lee de la configuración la llave de un impuesto ([basico, tasa]).
+     * Si la configuración no la tiene completa, regresa un arreglo vacío en lugar de fallar (antes: IndexOutOfBoundsException: Index: 0, Size: 0).
+     * @param config Configuración JSON de los servicios AVO.
+     * @param parentKey Nodo de la configuración.
+     * @param elementKey Elemento dentro del nodo.
+     * @return Llave del impuesto, o arreglo vacío si no está configurada.
+     */
+    private static int[] readTaxKey(final JsonNode config, final String parentKey, final String elementKey) {
+        ArrayList<String> values = SAuthJsonUtils.getValueOfElementAsTextArray(config, parentKey, elementKey);
+
+        if (values.size() < 2) {
+            System.err.println("[SDialogImportProcurementFacility] La configuración '" + parentKey + "' no tiene la llave de impuesto '" + elementKey + "' completa: " + values);
+            return new int[] { };
+        }
+
+        return new int[] { Integer.parseInt(values.get(0).trim()), Integer.parseInt(values.get(1).trim()) };
+    }
+
     private void handleShowException(final Exception e) {
         System.err.println(e);
-        SLibUtils.showException(this, e);
+        e.printStackTrace();
 
-        actionPerformedClearWeeks();
-        jbShowWeeks.requestFocusInWindow();
+        // Puede llamarse desde un SwingWorker: la interfaz solo se toca en el hilo de Swing
+        runOnEdt(() -> {
+            SLibUtils.showException(this, e);
+
+            actionPerformedClearWeeks();
+            jbShowWeeks.requestFocusInWindow();
+        });
+    }
+
+    /**
+     * Ejecuta la tarea en el hilo de Swing (EDT) y espera a que termine.
+     * Los métodos process* se ejecutan en un SwingWorker y no deben modificar la tabla fuera del EDT.
+     * @param task
+     */
+    private void runOnEdt(final Runnable task) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            task.run();
+        }
+        else {
+            try {
+                SwingUtilities.invokeAndWait(task);
+            }
+            catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            catch (java.lang.reflect.InvocationTargetException e) {
+                throw new RuntimeException(e.getCause() != null ? e.getCause() : e);
+            }
+        }
+    }
+
+    /**
+     * Renglón seleccionado de la tabla de semanas, o null si no hay selección válida.
+     * Valida el índice contra los renglones del modelo: al limpiar o repoblar la tabla, la selección puede quedar
+     * apuntando a un renglón que ya no existe (IndexOutOfBoundsException: Index: 0, Size: 0).
+     * @return
+     */
+    private SImportProcurementFacility getSelectedProcurementFacility() {
+        int viewRow = moImportationsGrid.getTable().getSelectedRow();
+
+        if (viewRow < 0 || viewRow >= moImportationsGrid.getTable().getRowCount()) {
+            return null;
+        }
+
+        int modelRow = moImportationsGrid.getTable().convertRowIndexToModel(viewRow);
+
+        if (modelRow < 0 || modelRow >= moImportationsGrid.getModel().getGridRows().size()) {
+            return null;
+        }
+
+        return (SImportProcurementFacility) moImportationsGrid.getModel().getGridRows().get(modelRow);
     }
 
     private void disableFieldsOfSearchBy() {
@@ -839,7 +907,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 JsonNode weeks = root.path("weeks");
 
                 if (weeks.isArray()) {
-                    actionPerformedClearWeeks();
+                    runOnEdt(() -> actionPerformedClearWeeks());
                     startProgress();
                     for (JsonNode docNode : weeks) {
                         callback.onProgress((int) ((++countRetreived / (double) root.size()) * percentaje));
@@ -879,21 +947,28 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 }
 
                 callback.onProgress(initPercentaje + percentaje);
-                enableFieldsForShowingProcurementFacilities(true);
-                
-                String message = "Resumen de la búsqueda de semanas por bodega para " + jcbMonths.getSelectedItem().toString() + ":\n\n"
-                        + "Semanas de " + jcbMonths.getSelectedItem().toString() + " por bodega: " + countRetreived + "\n\n"
-                        + "Renglones totales: " + countProcurement;
 
-                if (countRetreived == 0) {
-                    message = "No se encontraron semanas por bodega para " + jcbMonths.getSelectedItem().toString();
-                }
-                
-                if (showMessageGetWeeks) {
-                    miClient.showMsgBoxInformation(message);
-                }
-                
-                itemStateChangedDocType(true);
+                final int weeksRetreived = countRetreived;
+                final int rowsRetreived = countProcurement;
+
+                // La tabla y los mensajes se actualizan en el hilo de Swing
+                runOnEdt(() -> {
+                    enableFieldsForShowingProcurementFacilities(true);
+
+                    String message = "Resumen de la búsqueda de semanas por bodega para " + jcbMonths.getSelectedItem().toString() + ":\n\n"
+                            + "Semanas de " + jcbMonths.getSelectedItem().toString() + " por bodega: " + weeksRetreived + "\n\n"
+                            + "Renglones totales: " + rowsRetreived;
+
+                    if (weeksRetreived == 0) {
+                        message = "No se encontraron semanas por bodega para " + jcbMonths.getSelectedItem().toString();
+                    }
+
+                    if (showMessageGetWeeks) {
+                        miClient.showMsgBoxInformation(message);
+                    }
+
+                    itemStateChangedDocType(true);
+                });
             }
         }
         catch (Exception e) {
@@ -932,6 +1007,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                     for (JsonNode docNode : root) {
                         callback.onProgress((int) ((++countRetreived / (double) root.size()) * percentaje));
                         SImportAccountingAccount oAccountingAccount = new SImportAccountingAccount(docNode);
+                        System.out.println(oAccountingAccount.code);
                         maImportedAccountingaccount.add(oAccountingAccount);
                     }
                 }
@@ -1183,6 +1259,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         }
         catch (Exception e) {
             System.err.println(e);
+            e.printStackTrace();
             SLibUtils.showException(this, e);
         }
         finally {
@@ -1194,9 +1271,14 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
      * Metodo para abrir una semana de una bodega y ver sus movimientos
      */
     private void actionOpenSelectedProcurementFacility() {
-        SGridRow row = moImportationsGrid.getModel().getGridRows().get(moImportationsGrid.getTable().getSelectedRow());
+        SImportProcurementFacility row = getSelectedProcurementFacility();
 
-        if(((SImportProcurementFacility) row).isAccountedFor) {
+        if (row == null) {
+            miClient.showMsgBoxWarning(SGridConsts.MSG_SELECT_ROW);
+            return;
+        }
+
+        if (row.isAccountedFor) {
             miClient.showMsgBoxWarning("La semana ya fue contabilizada, no se puede editar.");
             return;
         }
@@ -1207,7 +1289,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 SSwapConsts.TXN_DOC_TYPE_AVO_WEEKS_MOVEMENTS,
                 title, sAmeToken,
                 this,
-                (SImportProcurementFacility) row,
+                row,
                 maImportedAccountingaccount,
                 maImportedCostCenter,
                 maImportedItems
@@ -1222,11 +1304,16 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
      * Metodo para mostrar la póliza seleccionada
      */
     private void renderCurrentRecord() {
-        SGridRow row = moImportationsGrid.getSelectedGridRow();
-        
-        if (row != null) {
-            SImportProcurementFacility oProcurement = ((SImportProcurementFacility) row);
-            
+        SImportProcurementFacility oProcurement = getSelectedProcurementFacility();
+
+        if (oProcurement == null) {
+            jtfFolioRecord.setText("");
+            jtfRecordPeriod.setText("");
+            jtfRecordbranch.setText("");
+            jtfRecordCostCenter.setText("");
+            jbOpenRecord1.setEnabled(false);
+        }
+        else {
             if (oProcurement.moRecord != null) {
                 if (oProcurement.moRecord.getPkNumberId() != 0) {
                     jtfFolioRecord.setText(oProcurement.moRecord.getRecordNumber());
@@ -2506,9 +2593,14 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         SServicesUtils.RejectData rejectData = SServicesUtils.askForRejectData(miClient.getSession());
         String confirm;
         if (rejectData != null) {
-            SGridRow row = moImportationsGrid.getModel().getGridRows().get(moImportationsGrid.getTable().getSelectedRow());
-            SImportProcurementFacility oProcurement = ((SImportProcurementFacility) row);
-            confirm = "Se rechazará la semana " + oProcurement.WeekMonthNumber + " \n"
+            SImportProcurementFacility oProcurement = getSelectedProcurementFacility();
+
+            if (oProcurement == null) {
+                miClient.showMsgBoxWarning(SGridConsts.MSG_SELECT_ROW);
+                return;
+            }
+
+            confirm ="Se rechazará la semana " + oProcurement.WeekMonthNumber + " \n"
                     + "de la bodega: " + oProcurement.ProcurementFacilityName + ",\n"
                     + "con los siguientes comentarios:\n"
                     + "\"" + rejectData.Notes + "\"\n"
@@ -2755,11 +2847,9 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
      * Metodo para abrir la póliza de la semana
      */
     public void openRecord() {
-        SGridRow row = moImportationsGrid.getSelectedGridRow();
+        SImportProcurementFacility oProcurement = getSelectedProcurementFacility();
         
-        if (row != null) {
-            SImportProcurementFacility oProcurement = ((SImportProcurementFacility) row);
-            
+        if (oProcurement != null) {
             if (oProcurement.moRecord != null) {
                 SClientInterface client = (SClientInterface) miClient;
                 SFormRecord formRecord = new SFormRecord(client);

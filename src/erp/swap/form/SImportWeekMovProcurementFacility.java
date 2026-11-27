@@ -74,6 +74,9 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
     /** Renglón de contrapartida generado por SIIE. */
     public static final int GENERATED_COUNTERPART = 2;
 
+    /** Prefijo de los códigos de ítem que no se llevan al movimiento (se dejan sin ítem ni centro de costo). */
+    public static final String ITEM_CODE_PREFIX_EMPTY = "DM";
+
     public int Id;
     /** Origen del renglón: GENERATED_NONE, GENERATED_TAX o GENERATED_COUNTERPART. */
     public int mnGeneratedType = GENERATED_NONE;
@@ -95,6 +98,8 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
     public ProcurementFacility Facility;
     public MovementType Movement_type;
     public Item Item;
+    /** Ítem tal como viene del portal; se conserva aunque Item se deje vacío (p. ej., ítems DM). */
+    public Item moSourceItem;
     public boolean isPurchaseExpense;
     public Item ItemPurchaseExpense;
     public Item ItemAuxPurchaseExpense;
@@ -179,6 +184,7 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
         Facility = null;
         Movement_type = null;
         Item = null;
+        moSourceItem = null;
         ItemPurchaseExpense = null;
         ItemAuxPurchaseExpense = null;
         Is_adjustment = false;
@@ -256,6 +262,7 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
         this.Facility = otra.Facility;
         this.Movement_type = otra.Movement_type;
         this.Item = otra.Item;
+        this.moSourceItem = otra.moSourceItem;
         this.ItemPurchaseExpense = otra.ItemPurchaseExpense;
         this.ItemAuxPurchaseExpense = otra.ItemAuxPurchaseExpense;
         this.Is_adjustment = otra.Is_adjustment;
@@ -621,6 +628,32 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
         } else {
             Concept = docNode.get("concept").isNull() ? "" : docNode.get("concept").asText();
         }
+
+        // Los ítems DM no se llevan al movimiento: se dejan vacíos el ítem y el centro de costo.
+        // El ítem original se conserva en moSourceItem porque checkAccountType depende de su código.
+        moSourceItem = Item;
+
+        if (isSourceItemEmptied()) {
+            Item = new Item();
+            oDataCostCenter = null;
+        }
+    }
+
+    /**
+     * Código del ítem que viene del portal (aunque el ítem del movimiento se haya dejado vacío).
+     * @return
+     */
+    public String getSourceItemCode() {
+        Item item = moSourceItem != null ? moSourceItem : Item;
+        return item != null && item.Code != null ? item.Code : "";
+    }
+
+    /**
+     * Indica si el ítem del portal es de los que se dejan vacíos en el movimiento (código que empieza con DM).
+     * @return
+     */
+    public boolean isSourceItemEmptied() {
+        return getSourceItemCode().toUpperCase().startsWith(ITEM_CODE_PREFIX_EMPTY);
     }
 
     public int getId() { return Id; }
@@ -1047,12 +1080,12 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
             counterpart = "entrada_caja_acreedor";
         }
         
-        if (ASIGNACIÓN_EFECTIVO_CODE.equals(Item.Code) && MovementTypeId == MOVEMENT_TYPE_INGRESO_ID) {
+        if (ASIGNACIÓN_EFECTIVO_CODE.equals(getSourceItemCode()) && MovementTypeId == MOVEMENT_TYPE_INGRESO_ID) {
             type = "debe";
             counterpart = "caja_central";
         }
         
-        if (REASIGNACIÓN_EFECTIVO_CODE.equals(Item.Code) && MovementTypeId == MOVEMENT_TYPE_EGRESO_ID) {
+        if (REASIGNACIÓN_EFECTIVO_CODE.equals(getSourceItemCode()) && MovementTypeId == MOVEMENT_TYPE_EGRESO_ID) {
             type = "haber";
             counterpart = "caja_x";
         }
