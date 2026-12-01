@@ -55,7 +55,6 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
     private final int ACCOUNTING_SUBTYPE_DEUDORES_ID = 2;
     private final int ACCOUNTING_SUBTYPE_ACREEDORES_ID = 3;
     
-    private final String ACCOUNTING_ACCOUNT_IVA = "1160-0002-0000";
     private final String OCASSIONAL_FISCAL_ID = "XAXX010101000";
     private final int[] TAX_KEY = new int[]{1 , 14};
 
@@ -398,11 +397,7 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
         
         oDataAccount = oAccount;
         oDataAccountMajor = oAccountLedger;
-        
-        SDataAccount oAccountIVA = new SDataAccount();
-        oAccountIVA.read( new String[] { ACCOUNTING_ACCOUNT_IVA }, statement);
-        
-        oDataAccountIVA = oAccountIVA;
+
         OccasionalFiscalId = OCASSIONAL_FISCAL_ID;
         TaxKey = TAX_KEY;
 
@@ -1177,26 +1172,8 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
         TaxKeyExcento = new int[] { Integer.valueOf(arrPkAccTaxExc.get(0)), Integer.valueOf(arrPkAccTaxExc.get(1)) };
         TaxKeyRetention1 = new int[] { Integer.valueOf(arrPkAccRetention1.get(0)), Integer.valueOf(arrPkAccRetention1.get(1)) };
         TaxKeyRetention2 = new int[] { };
-        
-        SDataAccount oAccountIVA = new SDataAccount();
-        oAccountIVA.read( new String[] { ACCOUNTING_ACCOUNT_IVA }, statement);
-        accIva16 = oAccountIVA;
-        
-        SDataAccount oAccountLedgerIVA16 = new SDataAccount();
-        oAccountLedgerIVA16.read( new String[] { oAccountIVA.getDbmsPkLedgerAccountIdXXX() }, statement);
-        
-        accLedgerIva16 = oAccountLedgerIVA16;
-        
-        SDataAccount oAccountRetention1 = new SDataAccount();
-        oAccountRetention1.read( new String[] { "2140-0001-0028" }, statement);
-        
-        accRetention1 = oAccountRetention1;
-        accretention2 = null;
-        
-        SDataAccount oAccountLedgerRetention1 = new SDataAccount();
-        oAccountLedgerRetention1.read( new String[] { oAccountRetention1.getDbmsPkLedgerAccountIdXXX() }, statement);
-        
-        accLedgerRetention1 = oAccountLedgerRetention1;
-        accLedgerretention2 = null;
+
+        // Las cuentas contables de los impuestos ya no se leen aquí: las asigna SDialogImportProcurementFacility.generateTax
+        // con las cuentas configuradas en la base de datos (accIva16, accIva0, accIvaExcento, accRetention1).
     }
 }

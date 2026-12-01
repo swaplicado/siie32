@@ -93,6 +93,7 @@ public abstract class SSwapConsts {
     public static final String CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC = "cfg-tax-trans-acc";
     public static final String CFG_OBJ_AVO_SRV_CFG_TAX_RET_ACC = "cfg-tax-ret-acc";
     public static final String CFG_OBJ_AVO_SRV_CFG_COUNTERPART = "counterpart";
+    public static final String CFG_OBJ_AVO_SRV_ACCOUNTING_ACCOUNT_IVAS = "acc-ivas";
     
     // JSON names for Avo configuration:
     public static final String CFG_ATT_AVO_CDR_IDS = "cdr_ids";
@@ -107,6 +108,11 @@ public abstract class SSwapConsts {
     public static final String CFG_ATT_PSWD = "pswd";
     public static final String CFG_ATT_ACCOUNTING_ACCOUNT = "accountingAccount";
     public static final String CFG_ATT_BUSINESS_PARTNER = "businessPartner";
+    public static final String CFG_ATT_ACCOUNTING_ACCOUNT_IVA16 = "iva16";
+    public static final String CFG_ATT_ACCOUNTING_ACCOUNT_IVA0 = "iva0";
+    public static final String CFG_ATT_ACCOUNTING_ACCOUNT_IVAEXCENTO = "ivaExcento";
+    public static final String CFG_ATT_ACCOUNTING_ACCOUNT_RETENCION1 = "retencion1";
+    
 
     // SWAP Services transaction constants:
     public static final int TXN_CAT_PURCHASE = 1;

@@ -134,6 +134,21 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
     public int[] TaxKeyIva0;
 
     protected boolean showMessageGetWeeks;
+    
+    protected String accIva16;
+    protected String accIva0;
+    protected String accIvaExcento;
+    protected String accRetention1;
+
+    /** Cuentas contables de impuestos (y sus cuentas de mayor), leídas de la base de datos a partir de los códigos configurados. */
+    private SDataAccount moAccIva16;
+    private SDataAccount moAccLedgerIva16;
+    private SDataAccount moAccIva0;
+    private SDataAccount moAccLedgerIva0;
+    private SDataAccount moAccIvaExcento;
+    private SDataAccount moAccLedgerIvaExcento;
+    private SDataAccount moAccRetention1;
+    private SDataAccount moAccLedgerRetention1;
 
     /**
      * Ediciones manuales (en memoria) de los renglones generados (impuestos y contrapartidas),
@@ -767,10 +782,89 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             
             TaxKeyIva16 = readTaxKey(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "1");
             TaxKeyIva0 = readTaxKey(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "2");
+            
+            accIva16 = SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_ACCOUNTING_ACCOUNT_IVAS, SSwapConsts.CFG_ATT_ACCOUNTING_ACCOUNT_IVA16);
+            accIva0 = SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_ACCOUNTING_ACCOUNT_IVAS, SSwapConsts.CFG_ATT_ACCOUNTING_ACCOUNT_IVA0);
+            accIvaExcento = SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_ACCOUNTING_ACCOUNT_IVAS, SSwapConsts.CFG_ATT_ACCOUNTING_ACCOUNT_IVAEXCENTO);
+            accRetention1 = SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_ACCOUNTING_ACCOUNT_IVAS, SSwapConsts.CFG_ATT_ACCOUNTING_ACCOUNT_RETENCION1);
+
+            loadTaxAccounts();
         }
         catch (Exception e) {
             e.printStackTrace();
             SLibUtils.showException(this, e);
+        }
+    }
+
+    /**
+     * Lee de la base de datos las cuentas contables de impuestos configuradas (accIva16, accIva0, accIvaExcento, accRetention1)
+     * y sus cuentas de mayor. La cuenta de mayor define el tipo de movimiento de sistema (impuesto) en la póliza.
+     * @throws Exception Si alguna cuenta no está configurada o no existe.
+     */
+    private void loadTaxAccounts() throws Exception {
+        Statement statement = miClient.getSession().getStatement();
+        ArrayList<String> errors = new ArrayList<>();
+
+        SDataAccount[] iva16 = readTaxAccount(accIva16, "IVA 16%", statement, errors);
+        SDataAccount[] iva0 = readTaxAccount(accIva0, "IVA 0%", statement, errors);
+        SDataAccount[] ivaExcento = readTaxAccount(accIvaExcento, "IVA exento", statement, errors);
+        SDataAccount[] retention1 = readTaxAccount(accRetention1, "retención", statement, errors);
+
+        moAccIva16 = iva16[0];
+        moAccLedgerIva16 = iva16[1];
+        moAccIva0 = iva0[0];
+        moAccLedgerIva0 = iva0[1];
+        moAccIvaExcento = ivaExcento[0];
+        moAccLedgerIvaExcento = ivaExcento[1];
+        moAccRetention1 = retention1[0];
+        moAccLedgerRetention1 = retention1[1];
+
+        if (!errors.isEmpty()) {
+            throw new Exception("Cuentas contables de impuestos de la configuración:\n" + String.join("\n", errors));
+        }
+    }
+
+    /**
+     * Lee una cuenta contable de impuesto y su cuenta de mayor.
+     * @param accountId Código de la cuenta contable.
+     * @param name Nombre del impuesto, para los mensajes de error.
+     * @param statement
+     * @param errors Acumula los errores encontrados.
+     * @return Arreglo [cuenta, cuenta de mayor]; ambos null si no se pudo leer.
+     */
+    private static SDataAccount[] readTaxAccount(final String accountId, final String name, final Statement statement, final ArrayList<String> errors) {
+        if (accountId == null || accountId.trim().isEmpty()) {
+            errors.add("- No está configurada la cuenta de " + name + ".");
+            return new SDataAccount[] { null, null };
+        }
+
+        SDataAccount account = new SDataAccount();
+        SDataAccount ledger = new SDataAccount();
+
+        if (account.read(new String[] { accountId.trim() }, statement) != SLibConstants.DB_ACTION_READ_OK) {
+            errors.add("- No existe la cuenta de " + name + ": " + accountId + ".");
+            return new SDataAccount[] { null, null };
+        }
+
+        if (ledger.read(new String[] { account.getDbmsPkLedgerAccountIdXXX() }, statement) != SLibConstants.DB_ACTION_READ_OK) {
+            errors.add("- No existe la cuenta de mayor de la cuenta de " + name + ": " + accountId + ".");
+            return new SDataAccount[] { null, null };
+        }
+
+        return new SDataAccount[] { account, ledger };
+    }
+
+    /**
+     * Asigna a un renglón de impuesto su cuenta contable y su cuenta de mayor.
+     * Si la cuenta no se pudo leer de la configuración, el renglón conserva su cuenta (el error ya se mostró al abrir la pantalla).
+     * @param mov Renglón de impuesto.
+     * @param account Cuenta contable del impuesto.
+     * @param ledger Cuenta de mayor del impuesto.
+     */
+    private static void setTaxAccount(final SImportWeekMovProcurementFacility mov, final SDataAccount account, final SDataAccount ledger) {
+        if (account != null && ledger != null) {
+            mov.setDataAccount(account);
+            mov.setDataAccountMajor(ledger); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
         }
     }
 
@@ -1007,7 +1101,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                     for (JsonNode docNode : root) {
                         callback.onProgress((int) ((++countRetreived / (double) root.size()) * percentaje));
                         SImportAccountingAccount oAccountingAccount = new SImportAccountingAccount(docNode);
-                        System.out.println(oAccountingAccount.code);
                         maImportedAccountingaccount.add(oAccountingAccount);
                     }
                 }
@@ -2095,23 +2188,28 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                     moFinRecordEntry.EntityKey = new int[] {otWeekProcurementFacility.getDataAccountCash().getPkCompanyBranchId(), otWeekProcurementFacility.getDataAccountCash().getPkAccountCashId()};
                 }
                 
-                // Los renglones de IVA no llevan RFC ocasional
+                // Los renglones de impuestos son efectivamente pagados (IsTaxCash): así el tipo de movimiento de sistema
+                // es FINS_TP_SYS_MOV_TAX_DBT / TAX_CDT y no TAX_DBT_PEND / TAX_CDT_PEND.
+                // Los renglones de IVA y retenciones no llevan RFC ocasional
                 if (otWeekProcurementFacility.getIsIva16()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyIva16();
+                    moFinRecordEntry.IsTaxCash = true;
                 }
                 if (otWeekProcurementFacility.getIsIva0()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyIva0();
+                    moFinRecordEntry.IsTaxCash = true;
                 }
                 if (otWeekProcurementFacility.getIsIvaExcento()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyExcento();
+                    moFinRecordEntry.IsTaxCash = true;
                 }
                 if (otWeekProcurementFacility.getIsRetention1()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyRetention1();
-                    moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
+                    moFinRecordEntry.IsTaxCash = true;
                 }
                 if (otWeekProcurementFacility.getIsRetention2()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyRetention2();
-                    moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
+                    moFinRecordEntry.IsTaxCash = true;
                 }
 
                 SDataRecordEntry moRecordEntry = SFinRecordUtils.composeRecordEntry((SClientInterface) miClient, null, moFinRecordEntry);
@@ -2612,84 +2710,56 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         }
     }
     
+    /** Categoría de contrapartida para los movimientos que no encajan en ninguna categoría de checkAccountType. */
+    private static final String COUNTERPART_CATEGORY_OTHER = "otros_movimientos_caja";
+
     /**
-     * Metodo para generar las contrapartidas de la póliza
+     * Metodo para generar las contrapartidas de la póliza.
+     * Por cada categoría (ver SImportWeekMovProcurementFacility.checkAccountType) se suman los cargos y los abonos
+     * de los renglones tal como van a la póliza (movimientos del portal e impuestos):
+     * - la suma de los cargos, menos las retenciones, se lleva al abono de la caja (salida de caja);
+     * - la suma de los abonos se lleva al cargo de la caja (entrada de caja).
+     * Así los movimientos de efectivo (ítems DM001 a DM004) generan su contrapartida tanto si van al debe como al haber,
+     * y la póliza queda cuadrada.
      *
-     * @param oBatchWeekMovProcurementFacility 
-     * @param maWeekMovProcurementFacility 
+     * @param oBatchWeekMovProcurementFacility
+     * @param maWeekMovProcurementFacility Movimientos del portal y sus impuestos.
      */
     private ArrayList<SImportWeekMovProcurementFacility> generateCounterpart(
-            SImportedBatchWeekMovProcurementFacility oBatchWeekMovProcurementFacility, 
-            ArrayList<SImportWeekMovProcurementFacility> maWeekMovProcurementFacility 
+            SImportedBatchWeekMovProcurementFacility oBatchWeekMovProcurementFacility,
+            ArrayList<SImportWeekMovProcurementFacility> maWeekMovProcurementFacility
     ) {
-        double caja_central = 0;
-        double salida_caja_compras = 0;
-        double salida_caja_gastos = 0;
-        double salida_caja_deudores = 0;
-        double salida_caja_acreedores = 0;
-        double entrada_caja_deudores = 0;
-        double entrada_caja_acreedores = 0;
-        double caja_x = 0;
         ArrayList<SImportWeekMovProcurementFacility> maCounterpart = new ArrayList<>();
         int sortingPosition = 0;
-        
+
+        // Por categoría: [0] cargos (menos retenciones) y [1] abonos
+        LinkedHashMap<String, double[]> totals = new LinkedHashMap<>();
+
         for (SImportWeekMovProcurementFacility otWeekProcurementFacility : maWeekMovProcurementFacility) {
-            ArrayList<String> checkAccountTypeResult = otWeekProcurementFacility.checkAccountType();
+            String category = otWeekProcurementFacility.checkAccountType().get(1);
             sortingPosition = otWeekProcurementFacility.mnSortingPosition;
-            switch(checkAccountTypeResult.get(1)){
-                case "salida_caja_compras":
-                    if ("debe".equals(checkAccountTypeResult.get(0))) {
-                        salida_caja_compras += otWeekProcurementFacility.totalSinIva != 0 ? otWeekProcurementFacility.totalSinIva : otWeekProcurementFacility.Debe;
-                        salida_caja_compras -= otWeekProcurementFacility.retention1 - otWeekProcurementFacility.retention2;
-                    }
-                    break;
-                case "salida_caja_gastos":
-                    if ("debe".equals(checkAccountTypeResult.get(0))) {
-                        salida_caja_gastos += otWeekProcurementFacility.totalSinIva != 0 ? otWeekProcurementFacility.totalSinIva : otWeekProcurementFacility.Debe;
-                        salida_caja_gastos -= otWeekProcurementFacility.retention1 - otWeekProcurementFacility.retention2;
-                    }
-                    break;
-                case "salida_caja_deudores":
-                    if ("debe".equals(checkAccountTypeResult.get(0))) {
-                        salida_caja_deudores += otWeekProcurementFacility.totalSinIva != 0 ? otWeekProcurementFacility.totalSinIva : otWeekProcurementFacility.Debe;
-                        salida_caja_deudores -= otWeekProcurementFacility.retention1 - otWeekProcurementFacility.retention2;
-                    }
-                    break;
-                case "salida_caja_acreedores":
-                    if ("debe".equals(checkAccountTypeResult.get(0))) {
-                        salida_caja_acreedores += otWeekProcurementFacility.totalSinIva != 0 ? otWeekProcurementFacility.totalSinIva : otWeekProcurementFacility.Debe;
-                        salida_caja_acreedores -= otWeekProcurementFacility.retention1 - otWeekProcurementFacility.retention2;
-                    }
-                    break;
-                case "entrada_caja_deudores":
-                    if ("debe".equals(checkAccountTypeResult.get(0))) {
-                        entrada_caja_deudores += otWeekProcurementFacility.totalSinIva != 0 ? otWeekProcurementFacility.totalSinIva : otWeekProcurementFacility.Debe;
-                        entrada_caja_deudores -= otWeekProcurementFacility.retention1 - otWeekProcurementFacility.retention2;
-                    }
-                    break;
-                case "entrada_caja_acreedor":
-                    if ("debe".equals(checkAccountTypeResult.get(0))) {
-                        entrada_caja_acreedores += otWeekProcurementFacility.totalSinIva != 0 ? otWeekProcurementFacility.totalSinIva : otWeekProcurementFacility.Debe;
-                        entrada_caja_acreedores -= otWeekProcurementFacility.retention1 - otWeekProcurementFacility.retention2;
-                    }
-                    break;
-                case "caja_central":
-                    if ("debe".equals(checkAccountTypeResult.get(0))) {
-                        caja_central += otWeekProcurementFacility.totalSinIva != 0 ? otWeekProcurementFacility.totalSinIva : otWeekProcurementFacility.Debe;
-                        caja_central -= otWeekProcurementFacility.retention1 - otWeekProcurementFacility.retention2;
-                    }
-                    break;
-                case "caja_x":
-                    if ("debe".equals(checkAccountTypeResult.get(0))) {
-                        caja_x += otWeekProcurementFacility.totalSinIva != 0 ? otWeekProcurementFacility.totalSinIva : otWeekProcurementFacility.Debe;
-                        caja_x -= otWeekProcurementFacility.retention1 - otWeekProcurementFacility.retention2;
-                    }
-                    break;
-                default:
-                    break;
+
+            if (category == null || category.isEmpty()) {
+                // Antes se ignoraban y la póliza quedaba descuadrada
+                category = COUNTERPART_CATEGORY_OTHER;
+            }
+
+            double[] total = totals.computeIfAbsent(category, k -> new double[2]);
+
+            if (otWeekProcurementFacility.getIsRetention1() || otWeekProcurementFacility.getIsRetention2()) {
+                // La retención reduce lo que sale de caja por el movimiento del que procede
+                total[0] -= otWeekProcurementFacility.Haber - otWeekProcurementFacility.Debe;
+            }
+            else {
+                total[0] += otWeekProcurementFacility.getAccountingDebit();
+                total[1] += otWeekProcurementFacility.Haber;
             }
         }
-        
+
+        if (totals.isEmpty()) {
+            return maCounterpart;
+        }
+
         SImportWeekMovProcurementFacility mov = getAccountByAccCash(oBatchWeekMovProcurementFacility.getMnCashHoldingIdCob(), oBatchWeekMovProcurementFacility.getMnCashHoldingIdEnt());
 
         if (mov == null) {
@@ -2700,29 +2770,50 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         int week = oBatchWeekMovProcurementFacility.getMnWeekNumebr();
         String facility = oBatchWeekMovProcurementFacility.getMsProcurementName();
 
-        if (caja_central != 0) {
-            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "caja_central", "CAJA CENTRAL SEMANA " + week, 0, caja_central));
+        LinkedHashMap<String, String> concepts = new LinkedHashMap<>();
+        concepts.put("caja_central", "EGRESOS CAJA CENTRAL " + facility + " X COMPRAS SEMANA " + week);
+        concepts.put("salida_caja_compras", "EGRESOS CAJA " + facility + " X COMPRAS SEMANA " + week);
+        concepts.put("salida_caja_gastos", "EGRESOS CAJA " + facility + " X GASTOS SEMANA " + week);
+        concepts.put("salida_caja_deudores", "EGRESOS CAJA " + facility + " X DEUDORES SEMANA " + week);
+        concepts.put("salida_caja_acreedores", "EGRESOS CAJA " + facility + " X ACREEDORES SEMANA " + week);
+        concepts.put("entrada_caja_deudores", "INGRESOS CAJA " + facility + " X DEUDORES SEMANA " + week);
+        concepts.put("entrada_caja_acreedor", "INGRESOS CAJA " + facility + " X ACREEDORES SEMANA " + week);
+        concepts.put("caja_x", "CAJA X SEMANA " + week);
+        concepts.put(COUNTERPART_CATEGORY_OTHER, "MOVIMIENTOS CAJA " + facility + " SEMANA " + week);
+
+        // Mismo orden de siempre; al final, cualquier categoría no prevista
+        ArrayList<String> categories = new ArrayList<>(concepts.keySet());
+        for (String category : totals.keySet()) {
+            if (!categories.contains(category)) {
+                categories.add(category);
+            }
         }
-        if (salida_caja_compras != 0) {
-            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "salida_caja_compras", "SALIDA CAJA " + facility + " X COMPRAS SEMANA " + week, 0, salida_caja_compras));
-        }
-        if (salida_caja_gastos != 0) {
-            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "salida_caja_gastos", "SALIDA CAJA " + facility + " X GASTOS SEMANA " + week, 0, salida_caja_gastos));
-        }
-        if (salida_caja_deudores != 0) {
-            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "salida_caja_deudores", "SALIDA CAJA" + facility + " X DEUDORES SEMANA " + week, 0, salida_caja_deudores));
-        }
-        if (salida_caja_acreedores != 0) {
-            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "salida_caja_acreedores", "SALIDA CAJA " + facility + " X ACREEDORES SEMANA " + week, 0, salida_caja_acreedores));
-        }
-        if (entrada_caja_deudores != 0) {
-            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "entrada_caja_deudores", "ENTRADA CAJA " + facility + " X DEUDORES SEMANA " + week, entrada_caja_deudores, 0));
-        }
-        if (entrada_caja_acreedores != 0) {
-            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "entrada_caja_acreedor", "ENTRADA CAJA " + facility + " X ACREEDORES SEMANA " + week, entrada_caja_acreedores, 0));
-        }
-        if (caja_x != 0) {
-            maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, "caja_x", "CAJA X SEMANA " + week, caja_x, 0));
+
+        for (String category : categories) {
+            double[] total = totals.get(category);
+
+            if (total == null) {
+                continue;
+            }
+
+            double debits = SLibUtils.roundAmount(total[0]);
+            double credits = SLibUtils.roundAmount(total[1]);
+            String concept = concepts.getOrDefault(category, "CAJA " + facility + " SEMANA " + week);
+            boolean both = debits != 0 && credits != 0;
+
+            // Contrapartida de los cargos: abono a caja (si fuera negativo, cargo)
+            if (debits != 0) {
+                maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, category + "_H",
+                        both ? concept + " (SALIDAS)" : concept,
+                        debits < 0 ? -debits : 0, debits > 0 ? debits : 0));
+            }
+
+            // Contrapartida de los abonos: cargo a caja (si fuera negativo, abono)
+            if (credits != 0) {
+                maCounterpart.add(createCounterpart(oBatchWeekMovProcurementFacility, mov, sortingPosition, category + "_D",
+                        both ? concept + " (ENTRADAS)" : concept,
+                        credits > 0 ? credits : 0, credits < 0 ? -credits : 0));
+            }
         }
 
         return maCounterpart;
@@ -2880,8 +2971,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             oMov.setConcept(composeTaxConcept("IVA PAGADO 16%", oWeekMovProcurementFacility.getConcept()));
 
             if (Arrays.equals(oMov.getTaxKeyIva16(), TaxKeyIva16)) {
-                oMov.setDataAccount(oMov.getAccIva16());
-                oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
+                setTaxAccount(oMov, moAccIva16, moAccLedgerIva16);
             }
             
             oMov.setItem(0, "", "");
@@ -2911,13 +3001,13 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             
             if (Arrays.equals(oMov.getTaxKeyIva0(), TaxKeyIva0)) {
                 oMov.setDebe(oMov.getTaxableBase0());
+                setTaxAccount(oMov, moAccIva0, moAccLedgerIva0);
             }
             
             oMov.setConcept(composeTaxConcept("IVA TASA 0%", oWeekMovProcurementFacility.getConcept()));
 
             if (Arrays.equals(oMov.getTaxKeyIva0(), TaxKeyIva16)) {
-                oMov.setDataAccount(oMov.getAccIva16());
-                oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
+                setTaxAccount(oMov, moAccIva0, moAccLedgerIva0);
             }
             
             oMov.setItem(0, "", "");
@@ -2946,13 +3036,13 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             
             if (Arrays.equals(oMov.getTaxKeyExcento(), TaxKeyIva0)) {
                 oMov.setDebe(oMov.getTaxableBaseExcento());
+                setTaxAccount(oMov, moAccIvaExcento, moAccLedgerIvaExcento);
             }
             
             oMov.setConcept(composeTaxConcept("IVA EXENTO", oWeekMovProcurementFacility.getConcept()));
 
             if (Arrays.equals(oMov.getTaxKeyExcento(), TaxKeyIva16)) {
-                oMov.setDataAccount(oMov.getAccIva16());
-                oMov.setDataAccountMajor(oMov.getAccLedgerIva16()); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
+                setTaxAccount(oMov, moAccIvaExcento, moAccLedgerIvaExcento);
             }
             
             oMov.setItem(0, "", "");
@@ -2976,8 +3066,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             oMov.setDebe(0);
             oMov.setHaber(oMov.getRetention1());
             oMov.setConcept(composeTaxConcept("RET. ISR ADMINISTRACIÓN", oWeekMovProcurementFacility.getConcept()));
-            oMov.setDataAccount(oMov.getAccRetention1());
-            oMov.setDataAccountMajor(oMov.getAccLedgerRetention1());
+            setTaxAccount(oMov, moAccRetention1, moAccLedgerRetention1);
             oMov.setItem(0, "", "");
             oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
@@ -3006,8 +3095,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             oMov.setDataCostCenter(null);
             oMov.setRetention1(0);
             oMov.setRetention2(0);
-            oMov.setDataAccount(oMov.getAccRetention1());
-            oMov.setDataAccountMajor(oMov.getAccLedgerRetention1());
+            setTaxAccount(oMov, moAccRetention1, moAccLedgerRetention1);
             oMov.setIsIvaExcento(false);
             oMov.setIsIva16(false);
             oMov.setIsIva0(false);
