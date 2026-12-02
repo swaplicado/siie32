@@ -99,7 +99,7 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
     public Item Item;
     /** Ítem tal como viene del portal; se conserva aunque Item se deje vacío (p. ej., ítems DM). */
     public Item moSourceItem;
-    public boolean isPurchaseExpense;
+public boolean isPurchaseExpense;
     public Item ItemPurchaseExpense;
     public Item ItemAuxPurchaseExpense;
     public boolean Is_adjustment;
@@ -448,6 +448,15 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
             Item = new Item();
         }
         
+        JsonNode itemAuxNode = docNode.path("aux_item");
+        if (!itemAuxNode.isEmpty()) {
+            ItemPurchaseExpense = new Item(
+                itemAuxNode.get("erp_id").asInt(),
+                itemAuxNode.get("code").isNull() ? "" : itemAuxNode.get("code").asText(),
+                itemAuxNode.get("name").isNull() ? "" : itemAuxNode.get("name").asText()
+            );
+        }
+        
         JsonNode itemPurchaseNode = docNode.path("purchase_expense");
         if (!itemPurchaseNode.isEmpty()) {
             JsonNode itemPurchaseExpenseNode = itemPurchaseNode.path("base_item");
@@ -456,8 +465,8 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
             if (!itemPurchaseExpenseNode.isEmpty()) {
                 ItemPurchaseExpense = new Item(
                     itemPurchaseExpenseNode.get("erp_id").asInt(),
-                    itemPurchaseExpenseNode.get("code").isNull() ? "" : itemNode.get("code").asText(), 
-                    itemPurchaseExpenseNode.get("name").isNull() ? "" : itemNode.get("name").asText()
+                    itemPurchaseExpenseNode.get("code").isNull() ? "" : itemPurchaseExpenseNode.get("code").asText(),
+                    itemPurchaseExpenseNode.get("name").isNull() ? "" : itemPurchaseExpenseNode.get("name").asText()
                 );
             } else {
                 ItemPurchaseExpense = new Item();
@@ -466,8 +475,8 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
             if (!itemAuxPurchaseExpenseNode.isEmpty()) {
                 ItemAuxPurchaseExpense = new Item(
                     itemAuxPurchaseExpenseNode.get("erp_id").asInt(),
-                    itemAuxPurchaseExpenseNode.get("code").isNull() ? "" : itemNode.get("code").asText(), 
-                    itemAuxPurchaseExpenseNode.get("name").isNull() ? "" : itemNode.get("name").asText()
+                    itemAuxPurchaseExpenseNode.get("code").isNull() ? "" : itemAuxPurchaseExpenseNode.get("code").asText(),
+                    itemAuxPurchaseExpenseNode.get("name").isNull() ? "" : itemAuxPurchaseExpenseNode.get("name").asText()
                 );
             } else {
                 ItemAuxPurchaseExpense = new Item();

@@ -21,6 +21,7 @@ import erp.mfin.data.SDataAccountCash;
 import erp.mfin.data.SDataFacilityRec;
 import erp.mfin.data.SDataRecord;
 import erp.mfin.data.SDataRecordEntry;
+import erp.mfin.data.SFinAccountUtilities;
 import erp.mfin.form.SDialogRecordPicker;
 import erp.mfin.form.SFinRecordEntry;
 import erp.mfin.form.SFinRecordUtils;
@@ -57,6 +58,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -135,20 +137,15 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
 
     protected boolean showMessageGetWeeks;
     
-    protected String accIva16;
-    protected String accIva0;
-    protected String accIvaExcento;
-    protected String accRetention1;
-
-    /** Cuentas contables de impuestos (y sus cuentas de mayor), leídas de la base de datos a partir de los códigos configurados. */
-    private SDataAccount moAccIva16;
-    private SDataAccount moAccLedgerIva16;
-    private SDataAccount moAccIva0;
-    private SDataAccount moAccLedgerIva0;
-    private SDataAccount moAccIvaExcento;
-    private SDataAccount moAccLedgerIvaExcento;
-    private SDataAccount moAccRetention1;
-    private SDataAccount moAccLedgerRetention1;
+    /**
+     * Cuentas contables de impuestos ([cuenta, cuenta de mayor]) obtenidas con SFinAccountUtilities.obtainTaxAccountId,
+     * por clave de impuesto y fecha (ver getTaxAccountCacheKey), para no consultarlas en cada renglón.
+     */
+    private final HashMap<String, SDataAccount[]> moTaxAccounts = new HashMap<>();
+    /** Errores al obtener cuentas contables de impuestos, por clave de impuesto y fecha. */
+    private final HashMap<String, String> moTaxAccountFailures = new HashMap<>();
+    /** Errores de cuentas de impuestos encontrados al generar impuestos; se pasan a los errores de contabilización. */
+    private final LinkedHashSet<String> moTaxAccountErrors = new LinkedHashSet<>();
 
     /**
      * Ediciones manuales (en memoria) de los renglones generados (impuestos y contrapartidas),
@@ -783,12 +780,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             TaxKeyIva16 = readTaxKey(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "1");
             TaxKeyIva0 = readTaxKey(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "2");
             
-            accIva16 = SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_ACCOUNTING_ACCOUNT_IVAS, SSwapConsts.CFG_ATT_ACCOUNTING_ACCOUNT_IVA16);
-            accIva0 = SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_ACCOUNTING_ACCOUNT_IVAS, SSwapConsts.CFG_ATT_ACCOUNTING_ACCOUNT_IVA0);
-            accIvaExcento = SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_ACCOUNTING_ACCOUNT_IVAS, SSwapConsts.CFG_ATT_ACCOUNTING_ACCOUNT_IVAEXCENTO);
-            accRetention1 = SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_ACCOUNTING_ACCOUNT_IVAS, SSwapConsts.CFG_ATT_ACCOUNTING_ACCOUNT_RETENCION1);
-
-            loadTaxAccounts();
+            // Las cuentas contables de los impuestos se obtienen en generateTax con SFinAccountUtilities.obtainTaxAccountId
         }
         catch (Exception e) {
             e.printStackTrace();
@@ -797,75 +789,97 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
     }
 
     /**
-     * Lee de la base de datos las cuentas contables de impuestos configuradas (accIva16, accIva0, accIvaExcento, accRetention1)
-     * y sus cuentas de mayor. La cuenta de mayor define el tipo de movimiento de sistema (impuesto) en la póliza.
-     * @throws Exception Si alguna cuenta no está configurada o no existe.
-     */
-    private void loadTaxAccounts() throws Exception {
-        Statement statement = miClient.getSession().getStatement();
-        ArrayList<String> errors = new ArrayList<>();
-
-        SDataAccount[] iva16 = readTaxAccount(accIva16, "IVA 16%", statement, errors);
-        SDataAccount[] iva0 = readTaxAccount(accIva0, "IVA 0%", statement, errors);
-        SDataAccount[] ivaExcento = readTaxAccount(accIvaExcento, "IVA exento", statement, errors);
-        SDataAccount[] retention1 = readTaxAccount(accRetention1, "retención", statement, errors);
-
-        moAccIva16 = iva16[0];
-        moAccLedgerIva16 = iva16[1];
-        moAccIva0 = iva0[0];
-        moAccLedgerIva0 = iva0[1];
-        moAccIvaExcento = ivaExcento[0];
-        moAccLedgerIvaExcento = ivaExcento[1];
-        moAccRetention1 = retention1[0];
-        moAccLedgerRetention1 = retention1[1];
-
-        if (!errors.isEmpty()) {
-            throw new Exception("Cuentas contables de impuestos de la configuración:\n" + String.join("\n", errors));
-        }
-    }
-
-    /**
-     * Lee una cuenta contable de impuesto y su cuenta de mayor.
-     * @param accountId Código de la cuenta contable.
-     * @param name Nombre del impuesto, para los mensajes de error.
-     * @param statement
-     * @param errors Acumula los errores encontrados.
-     * @return Arreglo [cuenta, cuenta de mayor]; ambos null si no se pudo leer.
-     */
-    private static SDataAccount[] readTaxAccount(final String accountId, final String name, final Statement statement, final ArrayList<String> errors) {
-        if (accountId == null || accountId.trim().isEmpty()) {
-            errors.add("- No está configurada la cuenta de " + name + ".");
-            return new SDataAccount[] { null, null };
-        }
-
-        SDataAccount account = new SDataAccount();
-        SDataAccount ledger = new SDataAccount();
-
-        if (account.read(new String[] { accountId.trim() }, statement) != SLibConstants.DB_ACTION_READ_OK) {
-            errors.add("- No existe la cuenta de " + name + ": " + accountId + ".");
-            return new SDataAccount[] { null, null };
-        }
-
-        if (ledger.read(new String[] { account.getDbmsPkLedgerAccountIdXXX() }, statement) != SLibConstants.DB_ACTION_READ_OK) {
-            errors.add("- No existe la cuenta de mayor de la cuenta de " + name + ": " + accountId + ".");
-            return new SDataAccount[] { null, null };
-        }
-
-        return new SDataAccount[] { account, ledger };
-    }
-
-    /**
-     * Asigna a un renglón de impuesto su cuenta contable y su cuenta de mayor.
-     * Si la cuenta no se pudo leer de la configuración, el renglón conserva su cuenta (el error ya se mostró al abrir la pantalla).
+     * Asigna a un renglón de impuesto su cuenta contable y su cuenta de mayor, obtenidas con
+     * SFinAccountUtilities.obtainTaxAccountId (categoría de documento: compras; tipo de contabilización: pagado).
+     * Si no se puede obtener, el renglón conserva su cuenta y el error se agrega a moTaxAccountErrors.
      * @param mov Renglón de impuesto.
-     * @param account Cuenta contable del impuesto.
-     * @param ledger Cuenta de mayor del impuesto.
+     * @param taxKey Clave del impuesto ([impuesto básico, impuesto]).
+     * @param taxName Nombre del impuesto, para los mensajes de error.
      */
-    private static void setTaxAccount(final SImportWeekMovProcurementFacility mov, final SDataAccount account, final SDataAccount ledger) {
-        if (account != null && ledger != null) {
-            mov.setDataAccount(account);
-            mov.setDataAccountMajor(ledger); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
+    private void setTaxAccount(final SImportWeekMovProcurementFacility mov, final int[] taxKey, final String taxName) {
+        SDataAccount[] accounts = obtainTaxAccount(taxKey, getTaxAccountDate(mov), taxName);
+
+        if (accounts != null) {
+            mov.setDataAccount(accounts[0]);
+            mov.setDataAccountMajor(accounts[1]); // la cuenta de mayor define el tipo de movimiento de sistema (impuesto)
         }
+    }
+
+    /**
+     * Fecha con la que se busca la configuración de la cuenta del impuesto: fin de la semana del movimiento o, si no la tiene, la fecha de la sesión.
+     * @param mov
+     * @return
+     */
+    private Date getTaxAccountDate(final SImportWeekMovProcurementFacility mov) {
+        if (mov.oProcurementFacility != null && mov.oProcurementFacility.EndDate != null) {
+            return mov.oProcurementFacility.EndDate;
+        }
+
+        return miClient.getSession().getCurrentDate();
+    }
+
+    /**
+     * Obtiene la cuenta contable de un impuesto y su cuenta de mayor.
+     * @param taxKey Clave del impuesto ([impuesto básico, impuesto]).
+     * @param date Fecha de vigencia de la configuración.
+     * @param taxName Nombre del impuesto, para los mensajes de error.
+     * @return Arreglo [cuenta, cuenta de mayor], o null si no se pudo obtener (el error se agrega a moTaxAccountErrors).
+     */
+    private SDataAccount[] obtainTaxAccount(final int[] taxKey, final Date date, final String taxName) {
+        if (taxKey == null || taxKey.length < 2) {
+            moTaxAccountErrors.add("- " + taxName + ": el movimiento no tiene clave de impuesto.\n");
+            return null;
+        }
+
+        String key = taxKey[0] + "_" + taxKey[1] + "_" + SLibUtils.DbmsDateFormatDate.format(date);
+
+        if (moTaxAccounts.containsKey(key)) {
+            return moTaxAccounts.get(key);
+        }
+
+        if (moTaxAccountFailures.containsKey(key)) {
+            moTaxAccountErrors.add(moTaxAccountFailures.get(key));
+            return null;
+        }
+
+        String error = null;
+        SDataAccount[] accounts = null;
+
+        try {
+            Statement statement = miClient.getSession().getStatement();
+            String accountId = SFinAccountUtilities.obtainTaxAccountId(taxKey, SDataConstantsSys.TRNS_CT_DPS_PUR, date, SDataConstantsSys.FINX_ACC_PAY, statement);
+
+            SDataAccount account = new SDataAccount();
+            SDataAccount ledger = new SDataAccount();
+
+            if (accountId == null || accountId.isEmpty()) {
+                error = "no tiene cuenta contable configurada";
+            }
+            else if (account.read(new String[] { accountId }, statement) != SLibConstants.DB_ACTION_READ_OK) {
+                error = "no existe la cuenta contable " + accountId;
+            }
+            else if (ledger.read(new String[] { account.getDbmsPkLedgerAccountIdXXX() }, statement) != SLibConstants.DB_ACTION_READ_OK) {
+                error = "no existe la cuenta de mayor de la cuenta contable " + accountId;
+            }
+            else {
+                accounts = new SDataAccount[] { account, ledger };
+            }
+        }
+        catch (Exception e) {
+            Logger.getLogger(SDialogImportProcurementFacility.class.getName()).log(Level.SEVERE, null, e);
+            error = e.getMessage();
+        }
+
+        if (accounts != null) {
+            moTaxAccounts.put(key, accounts);
+        }
+        else {
+            String message = "- Cuenta contable de " + taxName + " (impuesto [" + taxKey[0] + ", " + taxKey[1] + "]): " + error + ".\n";
+            moTaxAccountFailures.put(key, message);
+            moTaxAccountErrors.add(message);
+        }
+
+        return accounts;
     }
 
     /**
@@ -1467,7 +1481,11 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
     @Override
     public void resetForm() {
         removeAllListeners();
-        
+
+        moTaxAccounts.clear();
+        moTaxAccountFailures.clear();
+        moTaxAccountErrors.clear();
+
         moRecordSLocksMap = new HashMap<>();
         
         try {
@@ -1717,6 +1735,8 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                         oProcurementFacility = procurementFacility.get();
                     }
 
+                    moTaxAccountErrors.clear();
+
                     if (data.isArray()) {
                         for (JsonNode docNode : data) {
 
@@ -1750,6 +1770,15 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                                 }
                             }
                         }
+                    }
+
+                    // Sin la cuenta contable del impuesto no se puede contabilizar
+                    if (!moTaxAccountErrors.isEmpty()) {
+                        mbCanToAccount = false;
+                        for (String error : moTaxAccountErrors) {
+                            msErrorMessageToAccount += error;
+                        }
+                        moTaxAccountErrors.clear();
                     }
 
                     // Impuestos editados cuyo movimiento base ya no los genera: la edición manual prevalece
@@ -2970,10 +2999,8 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             
             oMov.setConcept(composeTaxConcept("IVA PAGADO 16%", oWeekMovProcurementFacility.getConcept()));
 
-            if (Arrays.equals(oMov.getTaxKeyIva16(), TaxKeyIva16)) {
-                setTaxAccount(oMov, moAccIva16, moAccLedgerIva16);
-            }
-            
+            setTaxAccount(oMov, oMov.getTaxKeyIva16(), "IVA 16%");
+
             oMov.setItem(0, "", "");
             oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
@@ -3001,15 +3028,12 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             
             if (Arrays.equals(oMov.getTaxKeyIva0(), TaxKeyIva0)) {
                 oMov.setDebe(oMov.getTaxableBase0());
-                setTaxAccount(oMov, moAccIva0, moAccLedgerIva0);
             }
             
             oMov.setConcept(composeTaxConcept("IVA TASA 0%", oWeekMovProcurementFacility.getConcept()));
 
-            if (Arrays.equals(oMov.getTaxKeyIva0(), TaxKeyIva16)) {
-                setTaxAccount(oMov, moAccIva0, moAccLedgerIva0);
-            }
-            
+            setTaxAccount(oMov, oMov.getTaxKeyIva0(), "IVA 0%");
+
             oMov.setItem(0, "", "");
             oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
@@ -3036,15 +3060,12 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             
             if (Arrays.equals(oMov.getTaxKeyExcento(), TaxKeyIva0)) {
                 oMov.setDebe(oMov.getTaxableBaseExcento());
-                setTaxAccount(oMov, moAccIvaExcento, moAccLedgerIvaExcento);
             }
             
             oMov.setConcept(composeTaxConcept("IVA EXENTO", oWeekMovProcurementFacility.getConcept()));
 
-            if (Arrays.equals(oMov.getTaxKeyExcento(), TaxKeyIva16)) {
-                setTaxAccount(oMov, moAccIvaExcento, moAccLedgerIvaExcento);
-            }
-            
+            setTaxAccount(oMov, oMov.getTaxKeyExcento(), "IVA exento");
+
             oMov.setItem(0, "", "");
             oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
@@ -3066,7 +3087,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             oMov.setDebe(0);
             oMov.setHaber(oMov.getRetention1());
             oMov.setConcept(composeTaxConcept("RET. ISR ADMINISTRACIÓN", oWeekMovProcurementFacility.getConcept()));
-            setTaxAccount(oMov, moAccRetention1, moAccLedgerRetention1);
+            setTaxAccount(oMov, oMov.getTaxKeyRetention1(), "retención ISR");
             oMov.setItem(0, "", "");
             oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
@@ -3095,7 +3116,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             oMov.setDataCostCenter(null);
             oMov.setRetention1(0);
             oMov.setRetention2(0);
-            setTaxAccount(oMov, moAccRetention1, moAccLedgerRetention1);
+            setTaxAccount(oMov, oMov.getTaxKeyRetention2(), "retención");
             oMov.setIsIvaExcento(false);
             oMov.setIsIva16(false);
             oMov.setIsIva0(false);
