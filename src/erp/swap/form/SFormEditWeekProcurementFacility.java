@@ -1012,7 +1012,7 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moCurrencyId.setSelectedIndex(1);
         isResetForm = false;
         
-        jckIsPurchaseExpensive.setSelected(oWeekProcurementFacility.ItemPurchaseExpense.Id != 0);
+        jckIsPurchaseExpensive.setSelected(oWeekProcurementFacility.ItemAuxPurchaseExpense.Id != 0);
         jckIsInvoiced.setSelected(oWeekProcurementFacility.Is_invoiced);
         
         moAccIva16.setFieldValue(oWeekProcurementFacility.getTaxKeyIva16());

@@ -448,9 +448,13 @@ public boolean isPurchaseExpense;
             Item = new Item();
         }
         
+        ItemPurchaseExpense = new Item();
+        ItemAuxPurchaseExpense = new Item();
+        isPurchaseExpense = false;
+        
         JsonNode itemAuxNode = docNode.path("aux_item");
         if (!itemAuxNode.isEmpty()) {
-            ItemPurchaseExpense = new Item(
+            ItemAuxPurchaseExpense = new Item(
                 itemAuxNode.get("erp_id").asInt(),
                 itemAuxNode.get("code").isNull() ? "" : itemAuxNode.get("code").asText(),
                 itemAuxNode.get("name").isNull() ? "" : itemAuxNode.get("name").asText()
@@ -482,10 +486,6 @@ public boolean isPurchaseExpense;
                 ItemAuxPurchaseExpense = new Item();
             }
             
-        } else {
-            ItemPurchaseExpense = new Item();
-            ItemAuxPurchaseExpense = new Item();
-            isPurchaseExpense = false;
         }
         
         Is_adjustment = docNode.get("is_adjustment").asBoolean();

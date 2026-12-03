@@ -2189,17 +2189,20 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 moFinRecordEntry.Reference = otWeekProcurementFacility.Reference;
                 moFinRecordEntry.IsReferenceTax = false;
                 
-                if (otWeekProcurementFacility.ItemPurchaseExpense != null) {
-                    if (otWeekProcurementFacility.ItemPurchaseExpense.Id != 0) {
-                        moFinRecordEntry.ItemKey = otWeekProcurementFacility.ItemPurchaseExpense != null ? otWeekProcurementFacility.ItemPurchaseExpense.Id : 0;
-                        moFinRecordEntry.ItemAuxKey = otWeekProcurementFacility.ItemAuxPurchaseExpense != null ? otWeekProcurementFacility.ItemAuxPurchaseExpense.Id : 0;
-                    } else {
-                        moFinRecordEntry.ItemKey = otWeekProcurementFacility.Item != null ? otWeekProcurementFacility.Item.Id : 0;
-                        moFinRecordEntry.ItemAuxKey = 0;
-                    }
+                // Ítem: el base_item de la compra-gasto si viene; si no, el ítem del movimiento.
+                // Ítem auxiliar: el aux_item siempre que venga (antes se perdía cuando no venía base_item).
+                if (otWeekProcurementFacility.ItemPurchaseExpense != null && otWeekProcurementFacility.ItemPurchaseExpense.Id != 0) {
+                    moFinRecordEntry.ItemKey = otWeekProcurementFacility.ItemPurchaseExpense.Id;
                 } else {
                     moFinRecordEntry.ItemKey = otWeekProcurementFacility.Item != null ? otWeekProcurementFacility.Item.Id : 0;
-                    moFinRecordEntry.ItemAuxKey = 0;
+                }
+                moFinRecordEntry.ItemAuxKey = otWeekProcurementFacility.ItemAuxPurchaseExpense != null ? otWeekProcurementFacility.ItemAuxPurchaseExpense.Id : 0;
+
+                if (moFinRecordEntry.ItemAuxKey != 0 && moFinRecordEntry.ItemKey == 0) {
+                    // SFinRecordUtils.composeRecordEntry solo pone el ítem auxiliar si hay ítem
+                    Logger.getLogger(SDialogImportProcurementFacility.class.getName()).log(Level.WARNING,
+                            "El movimiento {0} trae ítem auxiliar ({1}) pero no ítem; el ítem auxiliar no se llevará a la póliza.",
+                            new Object[] { otWeekProcurementFacility.Id, moFinRecordEntry.ItemAuxKey });
                 }
                 
                 moFinRecordEntry.Quantity = otWeekProcurementFacility.Stock_in;
