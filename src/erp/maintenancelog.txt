@@ -1,4 +1,14 @@
 ================================================================================
+SIIE 3.2 313.0/ 2026-12-07
+Sergio Abraham FLORES GUTIÉRREZ
+--------------------------------------------------------------------------------
+1) Implementación de iniciativa en clase registro de renglones de pólizas contables y funcionalidades de cierre y apertura de ejercicios contables.
+2) Adición de coordenadas de centroides y puntos interiores de códigos postales del catálogo del SAT del complemento carta porte.
+3) Implementación de funcionalidad y utilería CLIL para calcular de distancias entre códigos postales en base a sus centroides y puntos interiores geográficos.
+4) Reformateo para estandarizar clases registro de localidades y municipios de los catálogos del SAT del complemento carta porte.
+5) Corrección de marcado indebido del usuario creador de actas administrativas como representante de RRHH.
+
+================================================================================
 SIIE 3.2 311.3/ 2026-11-06
 Edwin Omar CARMONA FIGUEROA
 --------------------------------------------------------------------------------
