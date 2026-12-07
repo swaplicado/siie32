@@ -23,6 +23,9 @@ public class SDataBolCounty extends erp.lib.data.SDataRegistry implements java.i
     protected java.lang.String msPkCountyCode;
     protected java.lang.String msPkStateCode;
     protected java.lang.String msDescription;
+    protected boolean mbDeleted;
+    protected int mnFkUserId;
+    protected Date mtTsUser;
 
     public SDataBolCounty() {
         super(SDataConstants.LOCS_BOL_COUNTY);
@@ -32,10 +35,16 @@ public class SDataBolCounty extends erp.lib.data.SDataRegistry implements java.i
     public void setPkCountyCode(java.lang.String s) { msPkCountyCode = s; }
     public void setPkStateCode(java.lang.String s) { msPkStateCode = s; }
     public void setDescription(java.lang.String s) { msDescription = s; }
+    public void setDeleted(boolean b) { mbDeleted = b; }
+    public void setFkUserId(int n) { mnFkUserId = n; }
+    public void setTsUser(Date t) { mtTsUser = t; }
 
     public java.lang.String getPkCountyCode() { return msPkCountyCode; }
     public java.lang.String getPkStateCode() { return msPkStateCode; }
     public java.lang.String getDescription() { return msDescription; }
+    public boolean isDeleted() { return mbDeleted; }
+    public int getFkUserId() { return mnFkUserId; }
+    public Date getTsUser() { return mtTsUser; }
     
     @Override
     public void setPrimaryKey(Object pk) {
@@ -55,6 +64,9 @@ public class SDataBolCounty extends erp.lib.data.SDataRegistry implements java.i
         msPkCountyCode = "";
         msPkStateCode = "";
         msDescription = "";
+        mbDeleted = false;
+        mnFkUserId = 0;
+        mtTsUser = null;
     }
 
     @Override
@@ -76,6 +88,9 @@ public class SDataBolCounty extends erp.lib.data.SDataRegistry implements java.i
                 msPkCountyCode = resultSet.getString("id_county_code");
                 msPkStateCode = resultSet.getString("id_sta_code");
                 msDescription = resultSet.getString("description");
+                mbDeleted = resultSet.getBoolean("b_del");
+                mnFkUserId = resultSet.getInt("fid_usr");
+                mtTsUser = resultSet.getTimestamp("ts_usr");
 
                 mbIsRegistryNew = false;
                 mnLastDbActionResult = SLibConstants.DB_ACTION_READ_OK;
@@ -116,15 +131,21 @@ public class SDataBolCounty extends erp.lib.data.SDataRegistry implements java.i
                         "'" + msPkCountyCode + "', " +
                         "'" + msPkStateCode + "', " +
                         "'" + msDescription + "', " +
+                        mnFkUserId + ", " + 
+                        "NOW()" + " " + 
                         ")";
             }
             else {
 
                 sql = "UPDATE erp.locs_bol_county SET " +
-//                        "id_county_code='" + msPkCountyCode + "', " +
-//                        "id_sta_code='" + msPkStateCode + "', " +
+                        //"id_county_code='" + msPkCountyCode + "', " +
+                        //"id_sta_code='" + msPkStateCode + "', " +
                         "description='" + msDescription + "', " +
-                        "WHERE id_county_code = " + msPkCountyCode + " AND id_sta_code = " + msPkStateCode;
+                        "b_del = " + (mbDeleted ? 1 : 0) + ", " +
+                        "fid_usr = " + mnFkUserId + ", " +
+                        //"ts_usr = " + "NOW()" + " " +
+                        "WHERE id_county_code = " + msPkCountyCode + " AND " +
+                        "id_sta_code = " + msPkStateCode + ";";
             }
 
             connection.createStatement().execute(sql);
@@ -144,5 +165,4 @@ public class SDataBolCounty extends erp.lib.data.SDataRegistry implements java.i
     public Date getLastDbUpdate() {
         throw new UnsupportedOperationException("Not supported yet."); //To change body of generated methods, choose Tools | Templates.
     }
-    
 }

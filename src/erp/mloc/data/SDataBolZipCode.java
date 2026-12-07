@@ -17,14 +17,20 @@ import java.util.Date;
 
 /**
  *
- * @author Isabel Servín
+ * @author Isabel Servín, Sergio Flores
  */
 public class SDataBolZipCode extends erp.lib.data.SDataRegistry implements java.io.Serializable{
+    
+    public static final String DUMMY = "00000";
 
     protected String msPkZipCode;
     protected String msPkStateCode;
     protected String msCountyCode;
     protected String msLocalityCode;
+    protected Double mdCentroidLatitude_n;
+    protected Double mdCentroidLongitude_n;
+    protected Double mdInternalPointLatitude_n;
+    protected Double mdInternalPointLongitude_n;
     protected boolean mbDeleted;
     protected int mnFkUserId;
     protected Date mtTsUser;
@@ -41,6 +47,10 @@ public class SDataBolZipCode extends erp.lib.data.SDataRegistry implements java.
     public void setPkStateCode(String s) { msPkStateCode = s; }
     public void setCountyCode(String s) { msCountyCode = s; }
     public void setLocalityCode(String s) { msLocalityCode = s; }
+    public void setCentroidLatitude_n(Double d) { mdCentroidLatitude_n = d; }
+    public void setCentroidLongitude_n(Double d) { mdCentroidLongitude_n = d; }
+    public void setInternalPointLatitude_n(Double d) { mdInternalPointLatitude_n = d; }
+    public void setInternalPointLongitude_n(Double d) { mdInternalPointLongitude_n = d; }
     public void setDeleted(boolean b) { mbDeleted = b; }
     public void setFkUserId(int n) { mnFkUserId = n; }
     public void setTsUser(Date t) { mtTsUser = t; }
@@ -49,6 +59,10 @@ public class SDataBolZipCode extends erp.lib.data.SDataRegistry implements java.
     public String getPkStateCode() { return msPkStateCode; }
     public String getCountyCode() { return msCountyCode; }
     public String getLocalityCode() { return msLocalityCode; }
+    public Double getCentroidLatitude_n() { return mdCentroidLatitude_n; }
+    public Double getCentroidLongitude_n() { return mdCentroidLongitude_n; }
+    public Double getInternalPointLatitude_n() { return mdInternalPointLatitude_n; }
+    public Double getInternalPointLongitude_n() { return mdInternalPointLongitude_n; }
     public boolean isDeleted() { return mbDeleted; }
     public int getFkUserId() { return mnFkUserId; }
     public Date getTsUser() { return mtTsUser; }
@@ -78,6 +92,10 @@ public class SDataBolZipCode extends erp.lib.data.SDataRegistry implements java.
         msPkStateCode = "";
         msCountyCode = "";
         msLocalityCode = "";
+        mdCentroidLatitude_n = null;
+        mdCentroidLongitude_n = null;
+        mdInternalPointLatitude_n = null;
+        mdInternalPointLongitude_n = null;
         mbDeleted = false;
         mnFkUserId = 0;
         mtTsUser = null;
@@ -106,6 +124,22 @@ public class SDataBolZipCode extends erp.lib.data.SDataRegistry implements java.
                 msPkStateCode = resultSet.getString("id_sta_code");
                 msCountyCode = resultSet.getString("county_code");
                 msLocalityCode = resultSet.getString("locality_code");
+                mdCentroidLatitude_n = resultSet.getDouble("centroid_lat_n");
+                if (resultSet.wasNull()) {
+                    mdCentroidLatitude_n = null;
+                }
+                mdCentroidLongitude_n = resultSet.getDouble("centroid_lon_n");
+                if (resultSet.wasNull()) {
+                    mdCentroidLongitude_n = null;
+                }
+                mdInternalPointLatitude_n = resultSet.getDouble("int_point_lat_n");
+                if (resultSet.wasNull()) {
+                    mdInternalPointLatitude_n = null;
+                }
+                mdInternalPointLongitude_n = resultSet.getDouble("int_point_lon_n");
+                if (resultSet.wasNull()) {
+                    mdInternalPointLongitude_n = null;
+                }
                 mbDeleted = resultSet.getBoolean("b_del");
                 mnFkUserId = resultSet.getInt("fid_usr");
                 mtTsUser = resultSet.getTimestamp("ts_usr");
@@ -164,6 +198,10 @@ public class SDataBolZipCode extends erp.lib.data.SDataRegistry implements java.
                         "'" + msPkStateCode + "', " + 
                         "'" + msCountyCode + "', " + 
                         "'" + msLocalityCode + "', " + 
+                        (mdCentroidLatitude_n == null ? "NULL" : "" + mdCentroidLatitude_n) + ", " + 
+                        (mdCentroidLongitude_n == null ? "NULL" : "" + mdCentroidLongitude_n) + ", " + 
+                        (mdInternalPointLatitude_n == null ? "NULL" : "" + mdInternalPointLatitude_n) + ", " + 
+                        (mdInternalPointLongitude_n == null ? "NULL" : "" + mdInternalPointLongitude_n) + ", " + 
                         (mbDeleted ? 1 : 0) + ", " + 
                         mnFkUserId + ", " + 
                         "NOW()" + " " + 
@@ -172,13 +210,17 @@ public class SDataBolZipCode extends erp.lib.data.SDataRegistry implements java.
             else {
 
                 sql = "UPDATE erp.locs_bol_zip_code SET " +
-//                        "id_zip_code='" + msPkZipCode + "', " +
-//                        "id_sta_code='" + msPkStateCode + "', " +
+                        //"id_zip_code='" + msPkZipCode + "', " +
+                        //"id_sta_code='" + msPkStateCode + "', " +
                         "county_code = '" + msCountyCode + "', " +
                         "locality_code = '" + msLocalityCode + "', " +
+                        "centroid_lat_n = " + (mdCentroidLatitude_n == null ? "NULL" : "" + mdCentroidLatitude_n) + ", " +
+                        "centroid_lon_n = " + (mdCentroidLongitude_n == null ? "NULL" : "" + mdCentroidLongitude_n) + ", " +
+                        "int_point_lat_n = " + (mdInternalPointLatitude_n == null ? "NULL" : "" + mdInternalPointLatitude_n) + ", " +
+                        "int_point_lon_n = " + (mdInternalPointLongitude_n == null ? "NULL" : "" + mdInternalPointLongitude_n) + ", " +
                         "b_del = " + (mbDeleted ? 1 : 0) + ", " +
                         "fid_usr = " + mnFkUserId + ", " +
-//                        "ts_usr = " + "NOW()" + " " +
+                        //"ts_usr = " + "NOW()" + " " +
                         msPkZipCode + " AND id_sta_code = " + msPkStateCode;
             }
 

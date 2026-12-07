@@ -70,6 +70,7 @@ import sa.lib.gui.SGuiParams;
  * @author Isabel Servín, Adrián Avilés, Sergio Flores, Claudio Peña, Edwin Carmona
  */
 public class SViewPayment extends SGridPaneView implements ActionListener, ItemListener {
+    
     private JRadioButton jrbDateApp;
     private JRadioButton jrbDateReq;
     private JRadioButton jrbDateSched;

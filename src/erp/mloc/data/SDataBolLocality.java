@@ -38,7 +38,7 @@ public class SDataBolLocality extends erp.lib.data.SDataRegistry implements java
     public void setFkUserId(int n) { mnFkUserId = n; }
     public void setTsUser(Date t) { mtTsUser = t; }
 
-   public String getPkLocalityCode() { return msPkLocalityCode; }
+    public String getPkLocalityCode() { return msPkLocalityCode; }
     public String getPkStateCode() { return msPkStateCode; }
     public String getDescription() { return msDescription; }
     public boolean isDeleted() { return mbDeleted; }
@@ -139,13 +139,14 @@ public class SDataBolLocality extends erp.lib.data.SDataRegistry implements java
             else {
 
                 sql = "UPDATE erp.locs_bol_locality SET " +
-//                        "id_locality_code='" + msPkLocalityCode + "', " +
-//                        "id_sta_code='" + msPkStateCode + "', " +
+                        //"id_locality_code='" + msPkLocalityCode + "', " +
+                        //"id_sta_code='" + msPkStateCode + "', " +
                         "description = '" + msDescription + "', " +
                         "b_del = " + (mbDeleted ? 1 : 0) + ", " +
                         "fid_usr = " + mnFkUserId + ", " +
-//                        "ts_usr = " + "NOW()" + " " +
-                        "WHERE id_locality_code = " + msPkLocalityCode + " AND id_sta_code = " + msPkStateCode;
+                        //"ts_usr = " + "NOW()" + " " +
+                        "WHERE id_locality_code = " + msPkLocalityCode + " " +
+                        "AND id_sta_code = " + msPkStateCode + ";";
             }
 
             connection.createStatement().execute(sql);
@@ -165,5 +166,4 @@ public class SDataBolLocality extends erp.lib.data.SDataRegistry implements java
     public Date getLastDbUpdate() {
         throw new UnsupportedOperationException("Not supported yet."); //To change body of generated methods, choose Tools | Templates.
     }
-    
 }
