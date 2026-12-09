@@ -99,6 +99,7 @@ public class SFormBenefitTable extends SBeanForm implements ActionListener, Item
         moRadNonUnionized = new sa.lib.gui.bean.SBeanFieldRadio();
         moRadUnionized = new sa.lib.gui.bean.SBeanFieldRadio();
         moRadAll = new sa.lib.gui.bean.SBeanFieldRadio();
+        jLabel1 = new javax.swing.JLabel();
         jPanel6 = new javax.swing.JPanel();
         jPanel7 = new javax.swing.JPanel();
         jPanel8 = new javax.swing.JPanel();
@@ -139,7 +140,7 @@ public class SFormBenefitTable extends SBeanForm implements ActionListener, Item
         jlName.setPreferredSize(new java.awt.Dimension(100, 23));
         jPanel13.add(jlName);
 
-        moTextName.setPreferredSize(new java.awt.Dimension(200, 23));
+        moTextName.setPreferredSize(new java.awt.Dimension(275, 23));
         jPanel13.add(moTextName);
 
         jPanel15.add(jPanel13);
@@ -241,6 +242,11 @@ public class SFormBenefitTable extends SBeanForm implements ActionListener, Item
 
         jPanel2.add(jPanel16, java.awt.BorderLayout.CENTER);
 
+        jLabel1.setForeground(java.awt.Color.red);
+        jLabel1.setText("NOTA: Crear o modificar prestaciones no las aplica en automático. Se aplican individualmente en el catálogo \"Empleados\", o masivamente en la vista \"Prestaciones de empleados\".");
+        jLabel1.setPreferredSize(new java.awt.Dimension(100, 23));
+        jPanel2.add(jLabel1, java.awt.BorderLayout.SOUTH);
+
         jPanel1.add(jPanel2, java.awt.BorderLayout.PAGE_START);
 
         jPanel6.setBorder(javax.swing.BorderFactory.createTitledBorder("Detalle de la tabla:"));
@@ -313,6 +319,7 @@ public class SFormBenefitTable extends SBeanForm implements ActionListener, Item
 
     // Variables declaration - do not modify//GEN-BEGIN:variables
     private javax.swing.ButtonGroup bgUnionized;
+    private javax.swing.JLabel jLabel1;
     private javax.swing.JPanel jPanel1;
     private javax.swing.JPanel jPanel10;
     private javax.swing.JPanel jPanel11;
@@ -367,7 +374,7 @@ public class SFormBenefitTable extends SBeanForm implements ActionListener, Item
     // End of variables declaration//GEN-END:variables
 
     private void initComponentsCustom() {
-        SGuiUtils.setWindowBounds(this, 800, 500);
+        SGuiUtils.setWindowBounds(this, 880, 550);
 
         moTextCode.setTextSettings(SGuiUtils.getLabelName(jlCode.getText()), 5);
         moTextName.setTextSettings(SGuiUtils.getLabelName(jlName.getText()), 50);

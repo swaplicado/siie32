@@ -210,7 +210,7 @@
               <Properties>
                 <Property name="border" type="javax.swing.border.Border" editor="org.netbeans.modules.form.editors2.BorderEditor">
                   <Border info="org.netbeans.modules.form.compat2.border.TitledBorderInfo">
-                    <TitledBorder title="Filtro y modo de asignaci&#xf3;n:"/>
+                    <TitledBorder title="Filtrado de empleados y modo de asignaci&#xf3;n de la prestaci&#xf3;n:"/>
                   </Border>
                 </Property>
               </Properties>
@@ -390,7 +390,7 @@
                     <Property name="verticalGap" type="int" value="0"/>
                   </Layout>
                   <SubComponents>
-                    <Component class="javax.swing.JLabel" name="jlUpdateMode">
+                    <Component class="javax.swing.JLabel" name="jlMode">
                       <Properties>
                         <Property name="text" type="java.lang.String" value="Modo asignaci&#xf3;n:*"/>
                         <Property name="preferredSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
@@ -422,7 +422,7 @@
                     </Component>
                     <Component class="sa.lib.gui.bean.SBeanFieldDate" name="moDateAssignation">
                     </Component>
-                    <Component class="javax.swing.JLabel" name="jlUpdateModeHelp">
+                    <Component class="javax.swing.JLabel" name="jlModeHelp">
                       <Properties>
                         <Property name="foreground" type="java.awt.Color" editor="org.netbeans.beaninfo.editors.ColorEditor">
                           <Color blue="6d" green="6d" id="Text Inactive Text" palette="2" red="6d" type="palette"/>
@@ -466,9 +466,9 @@
                     <Property name="verticalGap" type="int" value="0"/>
                   </Layout>
                   <SubComponents>
-                    <Component class="javax.swing.JButton" name="jbContinue">
+                    <Component class="javax.swing.JButton" name="jbShow">
                       <Properties>
-                        <Property name="text" type="java.lang.String" value="Continuar"/>
+                        <Property name="text" type="java.lang.String" value="Mostrar"/>
                         <Property name="preferredSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
                           <Dimension value="[100, 23]"/>
                         </Property>
@@ -489,14 +489,14 @@
                         </Property>
                       </Properties>
                     </Component>
-                    <Component class="javax.swing.JLabel" name="jlUpdateModeHelpComp">
+                    <Component class="javax.swing.JLabel" name="jlModeHelpComp">
                       <Properties>
                         <Property name="foreground" type="java.awt.Color" editor="org.netbeans.beaninfo.editors.ColorEditor">
                           <Color blue="6d" green="6d" id="Text Inactive Text" palette="2" red="6d" type="palette"/>
                         </Property>
                         <Property name="text" type="java.lang.String" value="(Ayuda modo asignaci&#xf3;n)"/>
                         <Property name="preferredSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
-                          <Dimension value="[300, 23]"/>
+                          <Dimension value="[325, 23]"/>
                         </Property>
                       </Properties>
                     </Component>
@@ -734,7 +734,7 @@
 
                       <Layout class="org.netbeans.modules.form.compat2.layouts.DesignGridLayout">
                         <Property name="columns" type="int" value="1"/>
-                        <Property name="rows" type="int" value="3"/>
+                        <Property name="rows" type="int" value="5"/>
                         <Property name="verticalGap" type="int" value="5"/>
                       </Layout>
                       <SubComponents>
@@ -760,6 +760,22 @@
                               <ComponentRef name="bgUpdate"/>
                             </Property>
                             <Property name="text" type="java.lang.String" value="Todos los empleados filtrados"/>
+                          </Properties>
+                        </Component>
+                        <Component class="javax.swing.JLabel" name="jlUpdateHelpHint">
+                          <Properties>
+                            <Property name="foreground" type="java.awt.Color" editor="org.netbeans.beaninfo.editors.ColorEditor">
+                              <Color blue="6d" green="6d" id="Text Inactive Text" palette="2" red="6d" type="palette"/>
+                            </Property>
+                            <Property name="text" type="java.lang.String" value="&#xbf;Cu&#xe1;les empleados se actualizar&#xe1;n?:"/>
+                          </Properties>
+                        </Component>
+                        <Component class="javax.swing.JLabel" name="jlUpdateHelp">
+                          <Properties>
+                            <Property name="foreground" type="java.awt.Color" editor="org.netbeans.beaninfo.editors.ColorEditor">
+                              <Color blue="6d" green="6d" id="Text Inactive Text" palette="2" red="6d" type="palette"/>
+                            </Property>
+                            <Property name="text" type="java.lang.String" value="Elegir una opci&#xf3;n de actualizaci&#xf3;n."/>
                           </Properties>
                         </Component>
                       </SubComponents>
