@@ -72,6 +72,8 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     private SFormField moAccExcento;
     private SFormField moAccRetention1;
     private SFormField moAccRetention2;
+    /** Indica que se están cargando los datos del movimiento (setData): no se ponen en 0 los importes de los impuestos. */
+    private boolean mbSettingData;
     
     private int mnOptionsItemType;
     private boolean mbIsItemRequired;
@@ -833,6 +835,80 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moAccRetention2.setFieldValue(null);
     }
 
+    /**
+     * Clave de impuesto a mostrar en el combo: null (sin opción seleccionada) si el impuesto no trae importe o no trae clave.
+     * @param taxKey Clave del impuesto ([impuesto básico, impuesto]).
+     * @param amounts Importes del impuesto (impuesto, base gravable).
+     * @return
+     */
+    private static int[] getTaxKeyToShow(final int[] taxKey, final double... amounts) {
+        if (!isTaxKeyValid(taxKey)) {
+            return null;
+        }
+
+        for (double amount : amounts) {
+            if (amount != 0d) {
+                return taxKey;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Clave de impuesto seleccionada en el combo, o arreglo vacío si no hay opción seleccionada.
+     * @param field
+     * @return
+     */
+    private static int[] getSelectedTaxKey(final SFormField field) {
+        int[] key = field.getKeyAsIntArray();
+        return isTaxKeyValid(key) ? key : new int[] { };
+    }
+
+    /**
+     * Si hay un impuesto seleccionado en el combo, valida que su importe sea diferente de 0.
+     * @param validation Validación del formulario; solo se modifica si aún es válida.
+     * @param taxField Combo del impuesto.
+     * @param amountField Base gravable o importe de la retención.
+     * @param taxName Nombre del impuesto, para el mensaje.
+     * @param amountName Nombre del importe, para el mensaje.
+     */
+    private static void validateTaxAmount(final SGuiValidation validation, final SFormField taxField, final sa.lib.gui.bean.SBeanFieldDecimal amountField,
+            final String taxName, final String amountName) {
+        Double amount = amountField.getValue();
+
+        if (validation.isValid() && isTaxKeyValid(taxField.getKeyAsIntArray()) && (amount == null || amount == 0d)) {
+            validation.setComponent(amountField);
+            validation.setMessage("Se seleccionó el impuesto de " + taxName + ", " + amountName + " debe ser diferente de 0.");
+        }
+    }
+
+    /**
+     * Valida que un mismo impuesto no esté seleccionado en más de un combo.
+     * @param validation Validación del formulario; solo se modifica si aún es válida.
+     * @param taxFields Campos de los combos de impuestos.
+     * @param combos Combos correspondientes a taxFields (mismo orden), para enfocar el repetido.
+     */
+    private static void validateTaxNotRepeated(final SGuiValidation validation, final SFormField[] taxFields, final javax.swing.JComboBox<?>[] combos) {
+        for (int i = 0; validation.isValid() && i < taxFields.length; i++) {
+            int[] keyI = taxFields[i].getKeyAsIntArray();
+
+            if (isTaxKeyValid(keyI)) {
+                for (int j = i + 1; j < taxFields.length; j++) {
+                    if (java.util.Arrays.equals(keyI, taxFields[j].getKeyAsIntArray())) {
+                        validation.setComponent(combos[j]);
+                        validation.setMessage("El impuesto '" + taxFields[j].getString() + "' ya fue seleccionado en otro campo; no se puede seleccionar más de una vez.");
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean isTaxKeyValid(final int[] taxKey) {
+        return taxKey != null && taxKey.length >= 2 && taxKey[0] != 0;
+    }
+
     @Override
     public SGuiValidation validateForm() {
         SGuiValidation validation = moFields.validateFields();
@@ -841,6 +917,18 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
                 validation.setComponent(moDebe);
                 validation.setMessage("No es posible ingresar valor en el campo Debe y el campo Haber para el mismo movimiento.");
             }
+
+            // Impuesto seleccionado: su base gravable (o el importe de la retención) debe ser diferente de 0
+            validateTaxAmount(validation, moAccIva16, moTaxableBaseIva16, moAccIva16.getString(), "la base gravable");
+            validateTaxAmount(validation, moAccIva0, moTaxableBaseIva0, moAccIva0.getString(), "la base gravable");
+            validateTaxAmount(validation, moAccExcento, moTaxableBaseIvaExcento, moAccExcento.getString(), "la base gravable");
+            validateTaxAmount(validation, moAccRetention1, moRetention1, moAccRetention1.getString(), "el importe de la retención");
+            validateTaxAmount(validation, moAccRetention2, moRetention2, moAccRetention2.getString(), "el importe de la retención");
+
+            // Un mismo impuesto no puede seleccionarse en más de un combo
+            validateTaxNotRepeated(validation,
+                    new SFormField[] { moAccIva16, moAccIva0, moAccExcento, moAccRetention1, moAccRetention2 },
+                    new javax.swing.JComboBox<?>[] { jcbAccIva16, jcbAccIva0, jcbAccExcento, jcbAccRetention1, jcbAccRetention2 });
 
             // Compra-gasto: el ítem auxiliar es obligatorio
             if (validation.isValid() && jckIsPurchaseExpensive.isSelected()) {
@@ -914,6 +1002,12 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         
         moRetention1.addActionListener(this);
         moRetention2.addActionListener(this);
+
+        jcbAccIva16.addItemListener(this);
+        jcbAccIva0.addItemListener(this);
+        jcbAccExcento.addItemListener(this);
+        jcbAccRetention1.addItemListener(this);
+        jcbAccRetention2.addItemListener(this);
     }
 
     @Override
@@ -942,9 +1036,16 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         
         moRetention1.removeActionListener(this);
         moRetention2.removeActionListener(this);
+
+        jcbAccIva16.removeItemListener(this);
+        jcbAccIva0.removeItemListener(this);
+        jcbAccExcento.removeItemListener(this);
+        jcbAccRetention1.removeItemListener(this);
+        jcbAccRetention2.removeItemListener(this);
     }
     
     private void setData(SImportWeekMovProcurementFacility weekProcurementFacility) {
+        mbSettingData = true; // al cargar no se ponen en 0 los importes de los impuestos
         oWeekProcurementFacility = weekProcurementFacility;
 
         // El item solo es obligatorio en los movimientos de la semana (portal); no en los renglones generados (impuestos, retenciones, contrapartidas)
@@ -988,11 +1089,12 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         jckIsPurchaseExpensive.setSelected(oWeekProcurementFacility.ItemAuxPurchaseExpense.Id != 0);
         jckIsInvoiced.setSelected(oWeekProcurementFacility.Is_invoiced);
         
-        moAccIva16.setFieldValue(oWeekProcurementFacility.getTaxKeyIva16());
-        moAccIva0.setFieldValue(oWeekProcurementFacility.getTaxKeyIva0());
-        moAccExcento.setFieldValue(oWeekProcurementFacility.getTaxKeyExcento());
-        moAccRetention1.setFieldValue(oWeekProcurementFacility.getTaxKeyRetention1());
-        moAccRetention2.setFieldValue(oWeekProcurementFacility.getTaxKeyRetention2());
+        // Si el impuesto no trae importe (o no trae clave), el combo queda sin opción seleccionada
+        moAccIva16.setFieldValue(getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyIva16(), oWeekProcurementFacility.impuesto16, oWeekProcurementFacility.taxableBase16));
+        moAccIva0.setFieldValue(getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyIva0(), oWeekProcurementFacility.impuesto0, oWeekProcurementFacility.taxableBase0));
+        moAccExcento.setFieldValue(getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyExcento(), oWeekProcurementFacility.impuestoExcento, oWeekProcurementFacility.taxableBaseExcento));
+        moAccRetention1.setFieldValue(getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyRetention1(), oWeekProcurementFacility.retention1));
+        moAccRetention2.setFieldValue(getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyRetention2(), oWeekProcurementFacility.retention2));
         
         jcbAccIva16.setEnabled(oWeekProcurementFacility.Is_invoiced);
         jcbAccIva0.setEnabled(oWeekProcurementFacility.Is_invoiced);
@@ -1002,12 +1104,68 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moTaxableBaseIvaExcento.setEnabled(oWeekProcurementFacility.Is_invoiced);
         jcbAccRetention1.setEnabled(oWeekProcurementFacility.Is_invoiced);
         jcbAccRetention2.setEnabled(oWeekProcurementFacility.Is_invoiced);
-        moIva16.setEditable(oWeekProcurementFacility.Is_invoiced);
-        moIva0.setEditable(oWeekProcurementFacility.Is_invoiced);
-        moExcento.setEditable(oWeekProcurementFacility.Is_invoiced);
-        moRetention1.setEditable(oWeekProcurementFacility.Is_invoiced);
-        moRetention2.setEditable(oWeekProcurementFacility.Is_invoiced);
         moSubTotal16.setEditable(oWeekProcurementFacility.Is_invoiced);
+
+        // Base gravable, traslado y retención: solo habilitados si su impuesto está seleccionado (sin borrar lo que trae el movimiento)
+        updateTaxFieldsState();
+        mbSettingData = false;
+    }
+
+    /**
+     * Habilita la base gravable, el traslado y la retención de cada impuesto solo si su combo tiene una opción seleccionada.
+     * El traslado de IVA 0% y de IVA exento siempre está deshabilitado. No cambia los valores.
+     */
+    private void updateTaxFieldsState() {
+        boolean iva16 = isTaxSelected(jcbAccIva16, moAccIva16);
+        boolean iva0 = isTaxSelected(jcbAccIva0, moAccIva0);
+        boolean excento = isTaxSelected(jcbAccExcento, moAccExcento);
+        boolean retention1 = isTaxSelected(jcbAccRetention1, moAccRetention1);
+        boolean retention2 = isTaxSelected(jcbAccRetention2, moAccRetention2);
+
+        setTaxAmountFieldEnabled(moTaxableBaseIva16, iva16);
+        setTaxAmountFieldEnabled(moIva16, iva16);
+        setTaxAmountFieldEnabled(moTaxableBaseIva0, iva0);
+        setTaxAmountFieldEnabled(moTaxableBaseIvaExcento, excento);
+        setTaxAmountFieldEnabled(moRetention1, retention1);
+        setTaxAmountFieldEnabled(moRetention2, retention2);
+
+        // Traslado de IVA 0% y de IVA exento: siempre deshabilitados
+        setTaxAmountFieldEnabled(moIva0, false);
+        setTaxAmountFieldEnabled(moExcento, false);
+    }
+
+    /**
+     * Si el combo de impuesto quedó sin opción seleccionada, pone en 0 solo los importes de ese impuesto.
+     * @param combo Combo del impuesto que cambió.
+     */
+    private void resetTaxAmountsIfUnselected(final javax.swing.JComboBox<?> combo) {
+        if (combo == jcbAccIva16 && !isTaxKeyValid(moAccIva16.getKeyAsIntArray())) {
+            moTaxableBaseIva16.setValue(0d);
+            moIva16.setValue(0d);
+        }
+        else if (combo == jcbAccIva0 && !isTaxKeyValid(moAccIva0.getKeyAsIntArray())) {
+            moTaxableBaseIva0.setValue(0d);
+            moIva0.setValue(0d);
+        }
+        else if (combo == jcbAccExcento && !isTaxKeyValid(moAccExcento.getKeyAsIntArray())) {
+            moTaxableBaseIvaExcento.setValue(0d);
+            moExcento.setValue(0d);
+        }
+        else if (combo == jcbAccRetention1 && !isTaxKeyValid(moAccRetention1.getKeyAsIntArray())) {
+            moRetention1.setValue(0d);
+        }
+        else if (combo == jcbAccRetention2 && !isTaxKeyValid(moAccRetention2.getKeyAsIntArray())) {
+            moRetention2.setValue(0d);
+        }
+    }
+
+    private static boolean isTaxSelected(final javax.swing.JComboBox<SFormComponentItem> combo, final SFormField field) {
+        return combo.isEnabled() && isTaxKeyValid(field.getKeyAsIntArray());
+    }
+
+    private static void setTaxAmountFieldEnabled(final sa.lib.gui.bean.SBeanFieldDecimal amountField, final boolean enabled) {
+        amountField.setEnabled(enabled);
+        amountField.setEditable(enabled);
     }
     
     /**
@@ -1080,11 +1238,12 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         weekProcurementFacility.setRetention1(moRetention1.getValue());
         weekProcurementFacility.setRetention2(moRetention2.getValue());
         
-        weekProcurementFacility.setTaxKeyIva16(moAccIva16.getKeyAsIntArray());
-        weekProcurementFacility.setTaxKeyIva0(moAccIva0.getKeyAsIntArray());
-        weekProcurementFacility.setTaxKeyExcento(moAccExcento.getKeyAsIntArray());
-        weekProcurementFacility.setTaxKeyRetention1(moAccRetention1.getKeyAsIntArray());
-        weekProcurementFacility.setTaxKeyRetention2(moAccRetention2.getKeyAsIntArray());
+        // Sin opción seleccionada se guarda la clave vacía (no [0, 0])
+        weekProcurementFacility.setTaxKeyIva16(getSelectedTaxKey(moAccIva16));
+        weekProcurementFacility.setTaxKeyIva0(getSelectedTaxKey(moAccIva0));
+        weekProcurementFacility.setTaxKeyExcento(getSelectedTaxKey(moAccExcento));
+        weekProcurementFacility.setTaxKeyRetention1(getSelectedTaxKey(moAccRetention1));
+        weekProcurementFacility.setTaxKeyRetention2(getSelectedTaxKey(moAccRetention2));
         
         return weekProcurementFacility;
     }
@@ -1160,7 +1319,18 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
             if (e.getStateChange() == ItemEvent.SELECTED) {
                 onMoItemChanged();
             }
-        }else if (e.getSource() instanceof JCheckBox) {
+        }
+        else if (e.getSource() == jcbAccIva16 || e.getSource() == jcbAccIva0 || e.getSource() == jcbAccExcento
+                || e.getSource() == jcbAccRetention1 || e.getSource() == jcbAccRetention2) {
+            // Al quitar la selección de un impuesto se ponen en 0 solo los importes de ese impuesto
+            if (e.getStateChange() == ItemEvent.SELECTED) {
+                if (!mbSettingData) {
+                    resetTaxAmountsIfUnselected((javax.swing.JComboBox<?>) e.getSource());
+                }
+                updateTaxFieldsState();
+            }
+        }
+        else if (e.getSource() instanceof JCheckBox) {
             JCheckBox checkBox = (JCheckBox) e.getSource();
 
             if (checkBox == jckIsPurchaseExpensive) {
