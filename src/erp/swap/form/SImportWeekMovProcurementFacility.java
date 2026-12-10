@@ -374,7 +374,7 @@ public boolean isPurchaseExpense;
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
         Date dMovementDate = sdf.parse(movement_date);
         Movement_date = dMovementDate;
-        Concept = docNode.get("concept").isNull() ? "" : docNode.get("concept").asText();
+        Concept = docNode.get("concept").isNull() ? "" : docNode.get("concept").asText().toUpperCase();
         Reference = docNode.get("reference").isNull() ? "" : docNode.get("reference").asText();
         oCurrency = new Currency();
         
@@ -607,16 +607,16 @@ public boolean isPurchaseExpense;
         if (AccountingTypeId == ACCOUNTING_TYPE_COMPRA_ID && Item.Code.equals(AGUACATE_MADURO)) {
             Concept = "COMPRA DE FRUTA " + Stock_in + " KG " + Facility.Name + " " + oProcurementFacility.WeekMonthNumber;
         } else if (AccountingTypeId == ACCOUNTING_TYPE_GASTO_ID) {
-            Concept = docNode.get("concept").isNull() ? "" : docNode.get("concept").asText();
+            Concept = docNode.get("concept").isNull() ? "" : docNode.get("concept").asText().toUpperCase();
 
             if (!Concept.matches("(?i).*DEL\\s+\\d+\\s+AL\\s+\\d+.*")) {
-                Concept = docNode.get("concept").isNull() ? "" : docNode.get("concept").asText() + 
+                Concept = docNode.get("concept").isNull() ? "" : docNode.get("concept").asText().toUpperCase() + 
                         " DEL " + oProcurementFacility.StartDate.getDate() + " AL " + oProcurementFacility.EndDate.getDate() +
                         " DE " + months[oProcurementFacility.EndDate.getMonth()] + " " + Facility.Name + " " + oProcurementFacility.WeekMonthNumber;
             }
             
         } else {
-            Concept = docNode.get("concept").isNull() ? "" : docNode.get("concept").asText();
+            Concept = docNode.get("concept").isNull() ? "" : docNode.get("concept").asText().toUpperCase();
         }
 
         // Los ítems DM no se llevan al movimiento: se dejan vacíos el ítem y el centro de costo.

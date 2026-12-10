@@ -2221,14 +2221,17 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 if (otWeekProcurementFacility.getIsIva16()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyIva16();
                     moFinRecordEntry.IsTaxCash = true;
+                    moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
                 }
                 if (otWeekProcurementFacility.getIsIva0()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyIva0();
                     moFinRecordEntry.IsTaxCash = true;
+                    moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
                 }
                 if (otWeekProcurementFacility.getIsIvaExcento()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyExcento();
                     moFinRecordEntry.IsTaxCash = true;
+                    moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
                 }
                 if (otWeekProcurementFacility.getIsRetention1()) {
                     moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyRetention1();

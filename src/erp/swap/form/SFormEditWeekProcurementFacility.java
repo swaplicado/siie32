@@ -1109,6 +1109,10 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         // Base gravable, traslado y retención: solo habilitados si su impuesto está seleccionado (sin borrar lo que trae el movimiento)
         updateTaxFieldsState();
         mbSettingData = false;
+        
+        if (oWeekProcurementFacility.isIva16 || oWeekProcurementFacility.isIva0 || oWeekProcurementFacility.isIvaExcento || oWeekProcurementFacility.isRetention1 || oWeekProcurementFacility.isRetention2) {
+            jbSave.setEnabled(false);
+        }
     }
 
     /**
