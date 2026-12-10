@@ -100,7 +100,6 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
     /** Ítem tal como viene del portal; se conserva aunque Item se deje vacío (p. ej., ítems DM). */
     public Item moSourceItem;
 public boolean isPurchaseExpense;
-    public Item ItemPurchaseExpense;
     public Item ItemAuxPurchaseExpense;
     public boolean Is_adjustment;
     public boolean Is_invoiced;
@@ -184,7 +183,6 @@ public boolean isPurchaseExpense;
         Movement_type = null;
         Item = null;
         moSourceItem = null;
-        ItemPurchaseExpense = null;
         ItemAuxPurchaseExpense = null;
         Is_adjustment = false;
         Is_invoiced = false;
@@ -262,7 +260,6 @@ public boolean isPurchaseExpense;
         this.Movement_type = otra.Movement_type;
         this.Item = otra.Item;
         this.moSourceItem = otra.moSourceItem;
-        this.ItemPurchaseExpense = otra.ItemPurchaseExpense;
         this.ItemAuxPurchaseExpense = otra.ItemAuxPurchaseExpense;
         this.Is_adjustment = otra.Is_adjustment;
         this.Is_invoiced = otra.Is_invoiced;
@@ -448,7 +445,6 @@ public boolean isPurchaseExpense;
             Item = new Item();
         }
         
-        ItemPurchaseExpense = new Item();
         ItemAuxPurchaseExpense = new Item();
         isPurchaseExpense = false;
         
@@ -463,19 +459,9 @@ public boolean isPurchaseExpense;
         
         JsonNode itemPurchaseNode = docNode.path("purchase_expense");
         if (!itemPurchaseNode.isEmpty()) {
-            JsonNode itemPurchaseExpenseNode = itemPurchaseNode.path("base_item");
             JsonNode itemAuxPurchaseExpenseNode = itemPurchaseNode.path("aux_item");
             isPurchaseExpense = true;
-            if (!itemPurchaseExpenseNode.isEmpty()) {
-                ItemPurchaseExpense = new Item(
-                    itemPurchaseExpenseNode.get("erp_id").asInt(),
-                    itemPurchaseExpenseNode.get("code").isNull() ? "" : itemPurchaseExpenseNode.get("code").asText(),
-                    itemPurchaseExpenseNode.get("name").isNull() ? "" : itemPurchaseExpenseNode.get("name").asText()
-                );
-            } else {
-                ItemPurchaseExpense = new Item();
-            }
-            
+
             if (!itemAuxPurchaseExpenseNode.isEmpty()) {
                 ItemAuxPurchaseExpense = new Item(
                     itemAuxPurchaseExpenseNode.get("erp_id").asInt(),
@@ -722,8 +708,6 @@ public boolean isPurchaseExpense;
     public void setAccountingSubTypeName(String AccountingSubTypeName) { this.AccountingSubTypeName = AccountingSubTypeName; }
     public boolean getIsPurchaseExpense() { return this.isPurchaseExpense; }
     public void setIsPurchaseExpense(boolean isPurchaseExpense) { this.isPurchaseExpense = isPurchaseExpense; }
-    public Item getItemPurchaseExpense() { return ItemPurchaseExpense; }
-    public void setItemPurchaseExpense(int id, String code, String name) { this.ItemPurchaseExpense = new Item(id, code, name); }
     public Item getItemAuxPurchaseExpense() { return ItemAuxPurchaseExpense; }
     public void setItemAuxPurchaseExpense(int id, String code, String name) { this.ItemAuxPurchaseExpense = new Item(id, code, name); }
     public double getSubtotal16() { return subtotal16; }

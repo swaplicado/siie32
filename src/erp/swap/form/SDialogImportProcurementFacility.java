@@ -2189,14 +2189,9 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 moFinRecordEntry.Reference = otWeekProcurementFacility.Reference;
                 moFinRecordEntry.IsReferenceTax = false;
                 
-                // Ítem: el base_item de la compra-gasto si viene; si no, el ítem del movimiento.
-                // Ítem auxiliar: el aux_item siempre que venga (antes se perdía cuando no venía base_item).
-                if (otWeekProcurementFacility.ItemPurchaseExpense != null && otWeekProcurementFacility.ItemPurchaseExpense.Id != 0) {
-                    moFinRecordEntry.ItemKey = otWeekProcurementFacility.ItemPurchaseExpense.Id;
-                } else {
-                    moFinRecordEntry.ItemKey = otWeekProcurementFacility.Item != null ? otWeekProcurementFacility.Item.Id : 0;
-                }
-                moFinRecordEntry.ItemAuxKey = otWeekProcurementFacility.ItemAuxPurchaseExpense != null ? otWeekProcurementFacility.ItemAuxPurchaseExpense.Id : 0;
+                // Ítem: el del movimiento; ítem auxiliar: el aux_item, si viene
+                moFinRecordEntry.ItemKey = otWeekProcurementFacility.Item != null ? otWeekProcurementFacility.Item.Id : 0;
+                moFinRecordEntry.ItemAuxKey= otWeekProcurementFacility.ItemAuxPurchaseExpense != null ? otWeekProcurementFacility.ItemAuxPurchaseExpense.Id : 0;
 
                 if (moFinRecordEntry.ItemAuxKey != 0 && moFinRecordEntry.ItemKey == 0) {
                     // SFinRecordUtils.composeRecordEntry solo pone el ítem auxiliar si hay ítem
@@ -2882,7 +2877,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
 
         // Valores vacíos para que el renglón se pueda mostrar y editar como un movimiento normal
         counterpart.setItem(0, "", "");
-        counterpart.setItemPurchaseExpense(0, "", "");
         counterpart.setItemAuxPurchaseExpense(0, "", "");
         counterpart.setTaxKeyIva16(new int[] {});
         counterpart.setTaxKeyIva0(new int[] {});
@@ -3005,7 +2999,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             setTaxAccount(oMov, oMov.getTaxKeyIva16(), "IVA 16%");
 
             oMov.setItem(0, "", "");
-            oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
             oMov.setCost_center(0, "", "");
             oMov.setDataCostCenter(null);
@@ -3038,7 +3031,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             setTaxAccount(oMov, oMov.getTaxKeyIva0(), "IVA 0%");
 
             oMov.setItem(0, "", "");
-            oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
             oMov.setCost_center(0, "", "");
             oMov.setReference("");
@@ -3070,7 +3062,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             setTaxAccount(oMov, oMov.getTaxKeyExcento(), "IVA exento");
 
             oMov.setItem(0, "", "");
-            oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
             oMov.setCost_center(0, "", "");
             oMov.setReference("");
@@ -3092,7 +3083,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             oMov.setConcept(composeTaxConcept("RET. ISR ADMINISTRACIÓN", oWeekMovProcurementFacility.getConcept()));
             setTaxAccount(oMov, oMov.getTaxKeyRetention1(), "retención ISR");
             oMov.setItem(0, "", "");
-            oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
             oMov.setCost_center(0, "", "");
             oMov.setReference("");
@@ -3112,7 +3102,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             oMov.setHaber(oMov.getRetention2());
             oMov.setConcept(composeTaxConcept("RETENCIÓN", oWeekMovProcurementFacility.getConcept()));
             oMov.setItem(0, "", "");
-            oMov.setItemPurchaseExpense(0, "", "");
             oMov.setItemAuxPurchaseExpense(0, "", "");
             oMov.setCost_center(0, "", "");
             oMov.setReference("");

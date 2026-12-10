@@ -1133,8 +1133,8 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                     }
 
                     if (row.isPurchaseExpense) {
-                        jsonMovements.append(", ").append("\"purchase_expense_base_item_erp_id\": ").append(row.ItemPurchaseExpense.Id).append(", ")
-                            .append("\"purchase_expense_aux_item_erp_id\": ").append(row.ItemAuxPurchaseExpense.Id);
+                        jsonMovements.append(", ").append("\"purchase_expense_base_item_erp_id\": ").append(row.Item.Id);
+                        jsonMovements.append(", ").append("\"purchase_expense_aux_item_erp_id\": ").append(row.ItemAuxPurchaseExpense.Id);
                     }
 
                 jsonMovements.append("}");
@@ -1584,13 +1584,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
 
         target.setIsPurchaseExpense(source.isPurchaseExpense);
 
-        target.setItemPurchaseExpense(
-            source.ItemPurchaseExpense.Id,
-            source.ItemPurchaseExpense.Code,
-            source.ItemPurchaseExpense.Name
-        );
-
-        target.setItemAuxPurchaseExpense(
+target.setItemAuxPurchaseExpense(
             source.ItemAuxPurchaseExpense.Id,
             source.ItemAuxPurchaseExpense.Code,
             source.ItemAuxPurchaseExpense.Name

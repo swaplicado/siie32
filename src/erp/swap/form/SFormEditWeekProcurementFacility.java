@@ -142,9 +142,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         jPanel4 = new javax.swing.JPanel();
         jlItem = new javax.swing.JLabel();
         moItem = new sa.lib.gui.bean.SBeanFieldKey();
-        jPanel9 = new javax.swing.JPanel();
-        jlItem1 = new javax.swing.JLabel();
-        moItem1 = new sa.lib.gui.bean.SBeanFieldKey();
         jPanel14 = new javax.swing.JPanel();
         jlItem2 = new javax.swing.JLabel();
         moItem2 = new sa.lib.gui.bean.SBeanFieldKey();
@@ -213,7 +210,7 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
 
         jPanel8.setLayout(new java.awt.BorderLayout());
 
-        jPanel2.setLayout(new java.awt.GridLayout(17, 1, 0, 5));
+        jPanel2.setLayout(new java.awt.GridLayout(16, 1, 0, 5));
 
         jPanel13.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
@@ -313,21 +310,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         jPanel4.add(moItem);
 
         jPanel2.add(jPanel4);
-
-        jPanel9.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
-
-        jlItem1.setText("Item gasto compra:");
-        jlItem1.setPreferredSize(new java.awt.Dimension(120, 23));
-        jPanel9.add(jlItem1);
-
-        moItem1.setEditable(true);
-        moItem1.setMaximumSize(new java.awt.Dimension(315, 23));
-        moItem1.setMinimumSize(new java.awt.Dimension(315, 23));
-        moItem1.setName(""); // NOI18N
-        moItem1.setPreferredSize(new java.awt.Dimension(315, 23));
-        jPanel9.add(moItem1);
-
-        jPanel2.add(jPanel9);
 
         jPanel14.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
@@ -619,7 +601,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     private javax.swing.JPanel jPanel6;
     private javax.swing.JPanel jPanel7;
     private javax.swing.JPanel jPanel8;
-    private javax.swing.JPanel jPanel9;
     private javax.swing.JButton jbFkBizPartnerId_nr;
     private javax.swing.JButton jbFkEntityId_n;
     private javax.swing.JComboBox<SFormComponentItem> jcbAccExcento;
@@ -642,7 +623,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     private javax.swing.JLabel jlImpuesto19;
     private javax.swing.JLabel jlImpuesto20;
     private javax.swing.JLabel jlItem;
-    private javax.swing.JLabel jlItem1;
     private javax.swing.JLabel jlItem2;
     private javax.swing.JLabel jlKilos;
     private javax.swing.JLabel jlReference;
@@ -663,7 +643,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     private sa.lib.gui.bean.SBeanFieldDecimal moExcento;
     private sa.lib.gui.bean.SBeanFieldDecimal moHaber;
     private sa.lib.gui.bean.SBeanFieldKey moItem;
-    private sa.lib.gui.bean.SBeanFieldKey moItem1;
     private sa.lib.gui.bean.SBeanFieldKey moItem2;
     private sa.lib.gui.bean.SBeanFieldDecimal moIva0;
     private sa.lib.gui.bean.SBeanFieldDecimal moIva16;
@@ -693,7 +672,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moKilos.setDecimalSettings(SGuiUtils.getLabelName(jlKilos), SGuiConsts.GUI_TYPE_DEC_AMT, false);
         
         moItem.setKeySettings(miClient, SGuiUtils.getLabelName(jlItem.getText()), true);
-        moItem1.setKeySettings(miClient, SGuiUtils.getLabelName(jlItem1.getText()), false);
         moItem2.setKeySettings(miClient, SGuiUtils.getLabelName(jlItem2.getText()), false);
         
         moCurrencyId.setKeySettings(miClient, SGuiUtils.getLabelName(jlCurrencyId.getText()), false);
@@ -736,7 +714,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moFields.addField(moStockIn);
         moFields.addField(moKilos);
         moFields.addField(moItem);
-        moFields.addField(moItem1);
         moFields.addField(moItem2);
         moFields.addField(moCurrencyId);
         
@@ -766,8 +743,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         jckIsPurchaseExpensive.setEnabled(true);
         jckIsInvoiced.setEnabled(false);
         
-        moItem1.setEditable(false);
-        moItem1.setEnabled(false);
         moItem2.setEditable(false);
         moItem2.setEnabled(false);
         
@@ -805,7 +780,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     @Override
     public void reloadCatalogues() {
         moItem.removeAllItems();
-        moItem1.removeAllItems();
         moItem2.removeAllItems();
         moCurrencyId.removeAllItems();
         
@@ -818,12 +792,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
             int[] pk = {oitem.getErpId()};
             SGuiItem item = new SGuiItem(pk, oitem.getName());
             moItem.addItem(item);
-        });
-        moItem1.addItem(item0);
-        maImportedItems.forEach((oitem) -> {
-            int[] pk = {oitem.getErpId()};
-            SGuiItem item = new SGuiItem(pk, oitem.getName());
-            moItem1.addItem(item);
         });
         moItem2.addItem(item0);
         maImportedItems.forEach((oitem) -> {
@@ -873,7 +841,15 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
                 validation.setComponent(moDebe);
                 validation.setMessage("No es posible ingresar valor en el campo Debe y el campo Haber para el mismo movimiento.");
             }
-            
+
+            // Compra-gasto: el ítem auxiliar es obligatorio
+            if (validation.isValid() && jckIsPurchaseExpensive.isSelected()) {
+                if (moItem2.getValue() == null || moItem2.getValue().length == 0 || moItem2.getValue()[0] == 0) {
+                    validation.setComponent(moItem2);
+                    validation.setMessage(SGuiConsts.ERR_MSG_FIELD_REQ + "'" + SGuiUtils.getLabelName(jlItem2.getText()) + "'.");
+                }
+            }
+
             if (validation.isValid()) {
                 if (moAccountPanel.getSelectedDataAccount() == null) {
                     validation.setComponent(moAccountPanel);
@@ -920,7 +896,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moStockIn.addActionListener(this);
         moKilos.addActionListener(this);
         moItem.addItemListener(this);
-        moItem1.addItemListener(this);
         moItem2.addItemListener(this);
         moCurrencyId.addItemListener(this);
         jbFkBizPartnerId_nr.addActionListener(this);
@@ -951,7 +926,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moStockIn.removeActionListener(this);
         moKilos.removeActionListener(this);
         moItem.removeItemListener(this);
-        moItem1.removeItemListener(this);
         moItem2.removeItemListener(this);
         moCurrencyId.removeItemListener(this);
         
@@ -1004,7 +978,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         }
         
         moItem.setValue(new int[] {oWeekProcurementFacility.Item.Id});
-        moItem1.setValue(new int[] {oWeekProcurementFacility.ItemPurchaseExpense.Id});
         moItem2.setValue(new int[] {oWeekProcurementFacility.ItemAuxPurchaseExpense.Id});
         moAccountPanel.setSelectedAccount(new SAccount(weekProcurementFacility.getDataAccount(), ((SDataParamsCompany) miClient.getSession().getConfigCompany()).getMaskAccount()));
         moCostCenterPanel.setSelectedAccount(weekProcurementFacility.getDataCostCenter() == null ? null : // los renglones generados (impuestos, contrapartidas) no tienen centro de costo
@@ -1084,17 +1057,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         }
         
         weekProcurementFacility.setIsPurchaseExpense(jckIsPurchaseExpensive.isSelected());
-        
-        String itemPurCode = "";
-        String itemPurName = "";
-        
-        if (!"".equals(moItem1.getSelectedItem().toString()) && moItem1.getValue()[0] != 0) {
-            String[] partes = moItem1.getSelectedItem().toString().split(" - ");
-            itemPurCode = partes[0];
-            itemPurName = partes[1];
-        }
-        
-        weekProcurementFacility.setItemPurchaseExpense(moItem1.getValue()[0], itemPurCode, itemPurName);
         
         String itemAuxPurCode = "";
         String itemAuxPurName = "";
@@ -1417,8 +1379,6 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     }
     
     public void onIsPurchaseExpensiveChanged() {
-        moItem1.setEnabled(jckIsPurchaseExpensive.isSelected());
-        moItem1.setEditable(jckIsPurchaseExpensive.isSelected());
         moItem2.setEnabled(jckIsPurchaseExpensive.isSelected());
         moItem2.setEditable(jckIsPurchaseExpensive.isSelected());
     }
