@@ -462,7 +462,7 @@
                     <Property name="verticalGap" type="int" value="0"/>
                   </Layout>
                   <SubComponents>
-                    <Component class="javax.swing.JLabel" name="jlSubTotal16">
+                    <Component class="javax.swing.JLabel" name="jlSubTotal">
                       <Properties>
                         <Property name="text" type="java.lang.String" value="Subtotal:"/>
                         <Property name="preferredSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
@@ -470,7 +470,7 @@
                         </Property>
                       </Properties>
                     </Component>
-                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moSubTotal16">
+                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moSubTotal">
                     </Component>
                     <Component class="javax.swing.JCheckBox" name="jckIsInvoiced">
                       <Properties>
@@ -556,7 +556,7 @@
                     <Property name="verticalGap" type="int" value="0"/>
                   </Layout>
                   <SubComponents>
-                    <Component class="javax.swing.JComboBox" name="jcbAccIva16">
+                    <Component class="javax.swing.JComboBox" name="jcbTaxTrans1">
                       <Properties>
                         <Property name="maximumRowCount" type="int" value="16"/>
                         <Property name="maximumSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
@@ -573,14 +573,14 @@
                         <AuxValue name="JavaCodeGenerator_TypeParameters" type="java.lang.String" value="&lt;SFormComponentItem&gt;"/>
                       </AuxValues>
                     </Component>
-                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moTaxableBaseIva16">
+                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moTaxableBaseTrans1">
                       <Events>
-                        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="moTaxableBaseIva16ActionPerformed"/>
+                        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="moTaxableBaseTrans1ActionPerformed"/>
                       </Events>
                     </Component>
-                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moIva16">
+                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moTaxTrans1">
                       <Events>
-                        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="moIva16ActionPerformed"/>
+                        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="moTaxTrans1ActionPerformed"/>
                       </Events>
                     </Component>
                     <Component class="javax.swing.JLabel" name="jlImpuesto17">
@@ -590,7 +590,7 @@
                         </Property>
                       </Properties>
                     </Component>
-                    <Component class="javax.swing.JComboBox" name="jcbAccRetention1">
+                    <Component class="javax.swing.JComboBox" name="jcbTaxRet1">
                       <Properties>
                         <Property name="maximumRowCount" type="int" value="16"/>
                         <Property name="maximumSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
@@ -621,7 +621,7 @@
                     <Property name="verticalGap" type="int" value="0"/>
                   </Layout>
                   <SubComponents>
-                    <Component class="javax.swing.JComboBox" name="jcbAccIva0">
+                    <Component class="javax.swing.JComboBox" name="jcbTaxTrans2">
                       <Properties>
                         <Property name="maximumRowCount" type="int" value="16"/>
                         <Property name="maximumSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
@@ -638,12 +638,12 @@
                         <AuxValue name="JavaCodeGenerator_TypeParameters" type="java.lang.String" value="&lt;SFormComponentItem&gt;"/>
                       </AuxValues>
                     </Component>
-                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moTaxableBaseIva0">
+                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moTaxableBaseTrans2">
                       <Events>
-                        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="moTaxableBaseIva0ActionPerformed"/>
+                        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="moTaxableBaseTrans2ActionPerformed"/>
                       </Events>
                     </Component>
-                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moIva0">
+                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moTaxTrans2">
                     </Component>
                     <Component class="javax.swing.JLabel" name="jlImpuesto18">
                       <Properties>
@@ -652,7 +652,7 @@
                         </Property>
                       </Properties>
                     </Component>
-                    <Component class="javax.swing.JComboBox" name="jcbAccRetention2">
+                    <Component class="javax.swing.JComboBox" name="jcbTaxRet2">
                       <Properties>
                         <Property name="maximumRowCount" type="int" value="16"/>
                         <Property name="maximumSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
@@ -683,7 +683,7 @@
                     <Property name="verticalGap" type="int" value="0"/>
                   </Layout>
                   <SubComponents>
-                    <Component class="javax.swing.JComboBox" name="jcbAccExcento">
+                    <Component class="javax.swing.JComboBox" name="jcbTaxTrans3">
                       <Properties>
                         <Property name="maximumRowCount" type="int" value="16"/>
                         <Property name="maximumSize" type="java.awt.Dimension" editor="org.netbeans.beaninfo.editors.DimensionEditor">
@@ -700,12 +700,12 @@
                         <AuxValue name="JavaCodeGenerator_TypeParameters" type="java.lang.String" value="&lt;SFormComponentItem&gt;"/>
                       </AuxValues>
                     </Component>
-                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moTaxableBaseIvaExcento">
+                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moTaxableBaseTrans3">
                       <Events>
-                        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="moTaxableBaseIvaExcentoActionPerformed"/>
+                        <EventHandler event="actionPerformed" listener="java.awt.event.ActionListener" parameters="java.awt.event.ActionEvent" handler="moTaxableBaseTrans3ActionPerformed"/>
                       </Events>
                     </Component>
-                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moExcento">
+                    <Component class="sa.lib.gui.bean.SBeanFieldDecimal" name="moTaxTrans3">
                     </Component>
                     <Component class="javax.swing.JLabel" name="jlImpuesto19">
                       <Properties>

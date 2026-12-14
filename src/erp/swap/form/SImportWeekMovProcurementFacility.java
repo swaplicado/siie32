@@ -17,7 +17,6 @@ import erp.mcfg.data.SCfgUtils;
 import erp.mfin.data.SDataAccount;
 import erp.mfin.data.SDataAccountCash;
 import erp.mfin.data.SDataCostCenter;
-import erp.mod.cfg.utils.SAuthJsonUtils;
 import erp.swap.SSwapConsts;
 import java.io.Serializable;
 import java.sql.Statement;
@@ -122,11 +121,11 @@ public boolean isPurchaseExpense;
     public double ameIva;
     public double ameRetention;
     
-    public double subtotal16;
-    public double subtotal0;
-    public double impuesto16;
-    public double impuesto0;
-    public double impuestoExcento;
+    public double subtotalTrans1;
+    public double subtotalTrans2;
+    public double taxTrans1;
+    public double taxTrans2;
+    public double taxTrans3;
     public double retention1;
     public double retention2;
     
@@ -134,31 +133,25 @@ public boolean isPurchaseExpense;
     public String OccasionalFiscalId;
     public int[] TaxKey;
     
-    public SDataAccount accIva16;
-    public SDataAccount accIva0;
-    public SDataAccount accExcento;
     public SDataAccount accRetention1;
     public SDataAccount accretention2;
     
-    public SDataAccount accLedgerIva16;
-    public SDataAccount accLedgerIva0;
-    public SDataAccount accLedgerExcento;
     public SDataAccount accLedgerRetention1;
     public SDataAccount accLedgerretention2;
     
-    public int[] TaxKeyIva16;
-    public int[] TaxKeyIva0;
-    public int[] TaxKeyExcento;
+    public int[] TaxKeyTrans1;
+    public int[] TaxKeyTrans2;
+    public int[] TaxKeyTrans3;
     public int[] TaxKeyRetention1;
     public int[] TaxKeyRetention2;
     
-    public double taxableBase16;
-    public double taxableBase0;
-    public double taxableBaseExcento;
+    public double taxableBaseTrans1;
+    public double taxableBaseTrans2;
+    public double taxableBaseTrans3;
     
-    public boolean isIva16;
-    public boolean isIva0;
-    public boolean isIvaExcento;
+    public boolean isTrans1;
+    public boolean isTrans2;
+    public boolean isTrans3;
     public boolean isRetention1;
     public boolean isRetention2;
     
@@ -203,15 +196,15 @@ public boolean isPurchaseExpense;
         ameIva = 0;
         ameRetention = 0;
 
-        taxableBase16 = 0;
-        taxableBase0 = 0;
-        taxableBaseExcento = 0;
+        taxableBaseTrans1 = 0;
+        taxableBaseTrans2 = 0;
+        taxableBaseTrans3 = 0;
 
-        subtotal16 = 0;
-        subtotal0 = 0;
-        impuesto16 = 0;
-        impuesto0 = 0;
-        impuestoExcento = 0;
+        subtotalTrans1 = 0;
+        subtotalTrans2 = 0;
+        taxTrans1 = 0;
+        taxTrans2 = 0;
+        taxTrans3 = 0;
         retention1 = 0;
         retention2 = 0;
 
@@ -219,21 +212,15 @@ public boolean isPurchaseExpense;
         OccasionalFiscalId = "";
         TaxKey = new int[]{};
 
-        accIva16 = null;
-        accIva0 = null;
-        accExcento = null;
         accRetention1 = null;
         accretention2 = null;
         
-        accLedgerIva16 = null;
-        accLedgerIva0 = null;
-        accLedgerExcento = null;
         accLedgerRetention1 = null;
         accLedgerretention2 = null;
         
-        isIva16 = false;
-        isIva0 = false;
-        isIvaExcento = false;
+        isTrans1 = false;
+        isTrans2 = false;
+        isTrans3 = false;
         isRetention1 = false;
         isRetention2 = false;
         
@@ -280,15 +267,15 @@ public boolean isPurchaseExpense;
         this.ameIva = otra.ameIva;
         this.ameRetention = otra.ameRetention;
 
-        this.taxableBase16 = otra.taxableBase16;
-        this.taxableBase0 = otra.taxableBase0;
-        this.taxableBaseExcento = otra.taxableBaseExcento;
+        this.taxableBaseTrans1 = otra.taxableBaseTrans1;
+        this.taxableBaseTrans2 = otra.taxableBaseTrans2;
+        this.taxableBaseTrans3 = otra.taxableBaseTrans3;
 
-        this.subtotal16 = otra.subtotal16;
-        this.subtotal0 = otra.subtotal0;
-        this.impuesto16 = otra.impuesto16;
-        this.impuesto0 = otra.impuesto0;
-        this.impuestoExcento = otra.impuestoExcento;
+        this.subtotalTrans1 = otra.subtotalTrans1;
+        this.subtotalTrans2 = otra.subtotalTrans2;
+        this.taxTrans1 = otra.taxTrans1;
+        this.taxTrans2 = otra.taxTrans2;
+        this.taxTrans3 = otra.taxTrans3;
         this.retention1 = otra.retention1;
         this.retention2 = otra.retention2;
 
@@ -298,33 +285,27 @@ public boolean isPurchaseExpense;
         // Array: crear copia nueva para que no compartan la misma referencia
         this.TaxKey = (otra.TaxKey != null) ? otra.TaxKey.clone() : new int[]{};
 
-        this.accIva16 = otra.accIva16;
-        this.accIva0 = otra.accIva0;
-        this.accExcento = otra.accExcento;
         this.accRetention1 = otra.accRetention1;
         this.accretention2 = otra.accretention2;
 
-        this.accLedgerIva16 = otra.accLedgerIva16;
-        this.accLedgerIva0 = otra.accLedgerIva0;
-        this.accLedgerExcento = otra.accLedgerExcento;
         this.accLedgerRetention1 = otra.accLedgerRetention1;
         this.accLedgerretention2 = otra.accLedgerretention2;
 
-        this.isIva16 = otra.isIva16;
-        this.isIva0 = otra.isIva0;
-        this.isIvaExcento = otra.isIvaExcento;
+        this.isTrans1 = otra.isTrans1;
+        this.isTrans2 = otra.isTrans2;
+        this.isTrans3 = otra.isTrans3;
         this.isRetention1 = otra.isRetention1;
         this.isRetention2 = otra.isRetention2;
         
-        this.TaxKeyIva16 = (otra.TaxKeyIva16 != null) ? otra.TaxKeyIva16.clone() : new int[]{};
-        this.TaxKeyIva0 = (otra.TaxKeyIva0 != null) ? otra.TaxKeyIva0.clone() : new int[]{};
-        this.TaxKeyExcento = (otra.TaxKeyExcento != null) ? otra.TaxKeyExcento.clone() : new int[]{};
+        this.TaxKeyTrans1 = (otra.TaxKeyTrans1 != null) ? otra.TaxKeyTrans1.clone() : new int[]{};
+        this.TaxKeyTrans2 = (otra.TaxKeyTrans2 != null) ? otra.TaxKeyTrans2.clone() : new int[]{};
+        this.TaxKeyTrans3 = (otra.TaxKeyTrans3 != null) ? otra.TaxKeyTrans3.clone() : new int[]{};
         this.TaxKeyRetention1 = (otra.TaxKeyRetention1 != null) ? otra.TaxKeyRetention1.clone() : new int[]{};
         this.TaxKeyRetention2 = (otra.TaxKeyRetention2 != null) ? otra.TaxKeyRetention2.clone() : new int[]{};
 
-        this.taxableBase16 = otra.taxableBase16;
-        this.taxableBase0 = otra.taxableBase0;
-        this.taxableBaseExcento = otra.taxableBaseExcento;
+        this.taxableBaseTrans1 = otra.taxableBaseTrans1;
+        this.taxableBaseTrans2 = otra.taxableBaseTrans2;
+        this.taxableBaseTrans3 = otra.taxableBaseTrans3;
 
         this.mnSortingPosition = otra.mnSortingPosition;
         this.mnFacilitySeasonWeekId = otra.mnFacilitySeasonWeekId;
@@ -351,10 +332,10 @@ public boolean isPurchaseExpense;
      * Se usa después de editar un movimiento en pantalla.
      */
     public void recalcTotalSinIva() {
-        boolean hasTaxes = impuesto16 != 0 || taxableBase16 != 0 || impuesto0 != 0 || taxableBase0 != 0 || impuestoExcento != 0 || taxableBaseExcento != 0;
+        boolean hasTaxes = taxTrans1 != 0 || taxableBaseTrans1 != 0 || taxTrans2 != 0 || taxableBaseTrans2 != 0 || taxTrans3 != 0 || taxableBaseTrans3 != 0;
 
         if (hasTaxes) {
-            totalSinIva = Debe - ( impuesto16 != 0 ? impuesto16 : taxableBase16 ) - ( impuesto0 != 0 ? impuesto0 : taxableBase0 ) - ( impuestoExcento != 0 ? impuestoExcento : taxableBaseExcento );
+            totalSinIva = Debe - ( taxTrans1 != 0 ? taxTrans1 : taxableBaseTrans1 ) - ( taxTrans2 != 0 ? taxTrans2 : taxableBaseTrans2 ) - ( taxTrans3 != 0 ? taxTrans3 : taxableBaseTrans3 );
         }
         else {
             totalSinIva = 0;
@@ -542,43 +523,43 @@ public boolean isPurchaseExpense;
             JsonNode taxesInfo = docNode.path("taxes_info");
             readJsonConfig(miClient.getSession(), statement);
             if (taxesInfo.isEmpty()) {
-                calcularIva();
+                calcularIva(statement);
             } else {
-                JsonNode oIva16 = taxesInfo.path("iva16");
-                JsonNode oIva0 = taxesInfo.path("iva0");
-                JsonNode oIvaExcento = taxesInfo.path("ivaExcento");
+                JsonNode oTrans1 = taxesInfo.path("iva16");
+                JsonNode oTrans2 = taxesInfo.path("iva0");
+                JsonNode oTrans3 = taxesInfo.path("ivaExcento");
                 JsonNode oRetention1 = taxesInfo.path("retention1");
                 JsonNode oRetention2 = taxesInfo.path("retention2");
                 
-                if (!oIva16.isEmpty()) {
-                    JsonNode keysNode = oIva16.get("taxKey");
-                    int[] key16 = StreamSupport.stream(keysNode.spliterator(), false)
+                if (!oTrans1.isEmpty()) {
+                    JsonNode keysNode = oTrans1.get("taxKey");
+                    int[] keyTrans1 = StreamSupport.stream(keysNode.spliterator(), false)
                             .mapToInt(JsonNode::asInt)
                             .toArray();
                     
-                    TaxKeyIva16 = key16;
-                    impuesto16 = oIva16.get("impuesto").asDouble();
-                    taxableBase16 = oIva16.get("taxableBase").asDouble();
+                    TaxKeyTrans1 = keyTrans1;
+                    taxTrans1 = oTrans1.get("impuesto").asDouble();
+                    taxableBaseTrans1 = oTrans1.get("taxableBase").asDouble();
                 }
-                if (!oIva0.isEmpty()) {
-                    JsonNode keysNode = oIva0.get("taxKey");
-                    int[] key0 = StreamSupport.stream(keysNode.spliterator(), false)
+                if (!oTrans2.isEmpty()) {
+                    JsonNode keysNode = oTrans2.get("taxKey");
+                    int[] keyTrans2 = StreamSupport.stream(keysNode.spliterator(), false)
                             .mapToInt(JsonNode::asInt)
                             .toArray();
                     
-                    TaxKeyIva0 = key0;
-                    impuesto0 = oIva0.get("impuesto").asDouble();
-                    taxableBase0 = oIva0.get("taxableBase").asDouble();
+                    TaxKeyTrans2 = keyTrans2;
+                    taxTrans2 = oTrans2.get("impuesto").asDouble();
+                    taxableBaseTrans2 = oTrans2.get("taxableBase").asDouble();
                 }
-                if (!oIvaExcento.isEmpty()) {
-                    JsonNode keysNode = oIvaExcento.get("taxKey");
-                    int[] keyExcento = StreamSupport.stream(keysNode.spliterator(), false)
+                if (!oTrans3.isEmpty()) {
+                    JsonNode keysNode = oTrans3.get("taxKey");
+                    int[] keyTrans3 = StreamSupport.stream(keysNode.spliterator(), false)
                             .mapToInt(JsonNode::asInt)
                             .toArray();
                     
-                    TaxKeyExcento = keyExcento;
-                    impuestoExcento = oIvaExcento.get("impuesto").asDouble();
-                    taxableBaseExcento = oIvaExcento.get("taxableBase").asDouble();
+                    TaxKeyTrans3 = keyTrans3;
+                    taxTrans3 = oTrans3.get("impuesto").asDouble();
+                    taxableBaseTrans3 = oTrans3.get("taxableBase").asDouble();
                 }
                 if (!oRetention1.isEmpty()) {
                     JsonNode keysNode = oRetention1.get("taxKey");
@@ -599,8 +580,8 @@ public boolean isPurchaseExpense;
                     retention2 = oRetention2.get("impuesto").asDouble();
                 }
                 
-                totalSinIva = SLibUtils.roundAmount ( Debe - ( impuesto16 != 0 ? impuesto16 : taxableBase16 ) - ( impuesto0 != 0 ? impuesto0 : taxableBase0 ) - ( impuestoExcento != 0 ? impuestoExcento : taxableBaseExcento ) );
-                subtotal16 = SLibUtils.roundAmount ( Debe - ( impuesto16 != 0 ? impuesto16 : taxableBase16 ) - ( impuesto0 != 0 ? impuesto0 : taxableBase0 ) - ( impuestoExcento != 0 ? impuestoExcento : taxableBaseExcento ) );
+                totalSinIva = SLibUtils.roundAmount ( Debe - ( taxTrans1 != 0 ? taxTrans1 : taxableBaseTrans1 ) - ( taxTrans2 != 0 ? taxTrans2 : taxableBaseTrans2 ) - ( taxTrans3 != 0 ? taxTrans3 : taxableBaseTrans3 ) );
+                subtotalTrans1 = SLibUtils.roundAmount ( Debe - ( taxTrans1 != 0 ? taxTrans1 : taxableBaseTrans1 ) - ( taxTrans2 != 0 ? taxTrans2 : taxableBaseTrans2 ) - ( taxTrans3 != 0 ? taxTrans3 : taxableBaseTrans3 ) );
             }
         }
         
@@ -710,68 +691,56 @@ public boolean isPurchaseExpense;
     public void setIsPurchaseExpense(boolean isPurchaseExpense) { this.isPurchaseExpense = isPurchaseExpense; }
     public Item getItemAuxPurchaseExpense() { return ItemAuxPurchaseExpense; }
     public void setItemAuxPurchaseExpense(int id, String code, String name) { this.ItemAuxPurchaseExpense = new Item(id, code, name); }
-    public double getSubtotal16() { return subtotal16; }
-    public void setSubtotal16(double subtotal16) { this.subtotal16 = subtotal16; }
-    public double getSubtotal0() { return subtotal0; }
-    public void setSubtotal0(double subtotal0) { this.subtotal0 = subtotal0; }
-    public double getImpuesto16() { return impuesto16; }
-    public void setImpuesto16(double impuesto16) { this.impuesto16 = impuesto16; }
+    public double getSubtotalTrans1() { return subtotalTrans1; }
+    public void setSubtotalTrans1(double subtotalTrans1) { this.subtotalTrans1 = subtotalTrans1; }
+    public double getSubtotalTrans2() { return subtotalTrans2; }
+    public void setSubtotalTrans2(double subtotalTrans2) { this.subtotalTrans2 = subtotalTrans2; }
+    public double getTaxTrans1() { return taxTrans1; }
+    public void setTaxTrans1(double taxTrans1) { this.taxTrans1 = taxTrans1; }
     public SDataAccount getoDataAccountIVA() { return oDataAccountIVA; }
     public void setoDataAccountIVA(SDataAccount oDataAccountIVA) { this.oDataAccountIVA = oDataAccountIVA; }
     public String getOccasionalFiscalId() { return OccasionalFiscalId; }
     public void setOccasionalFiscalId(String OccasionalFiscalId) { this.OccasionalFiscalId = OccasionalFiscalId; }
     public int[] getTaxKey() { return TaxKey; }
     public void setTaxKey(int[] TaxKey) { this.TaxKey = TaxKey; }
-    public SDataAccount getAccIva16() { return accIva16; }
-    public void setAccIva16(SDataAccount accIva16) { this.accIva16 = accIva16; }
-    public SDataAccount getAccIva0() { return accIva0; }
-    public void setAccIva0(SDataAccount accIva0) { this.accIva0 = accIva0; }
-    public SDataAccount getAccExcento() { return accExcento; }
-    public void setAccExcento(SDataAccount accExcento) { this.accExcento = accExcento; }
-    public double getImpuestoExcento() { return impuestoExcento; }
-    public void setImpuestoExcento(double impuestoExcento) { this.impuestoExcento = impuestoExcento; }
+    public double getTaxTrans3() { return taxTrans3; }
+    public void setTaxTrans3(double taxTrans3) { this.taxTrans3 = taxTrans3; }
     public SDataAccount getAccRetention1() { return accRetention1; }
     public void setAccRetention1(SDataAccount accRetention1) { this.accRetention1 = accRetention1; }
-    public SDataAccount getAccLedgerIva16() { return accLedgerIva16; }
-    public void setAccLedgerIva16(SDataAccount accLedgerIva16) { this.accLedgerIva16 = accLedgerIva16; }
-    public SDataAccount getAccLedgerIva0() { return accLedgerIva0; }
-    public void setAccLedgerIva0(SDataAccount accLedgerIva0) { this.accLedgerIva0 = accLedgerIva0; }
-    public SDataAccount getAccLedgerExcento() { return accLedgerExcento; }
-    public void setAccLedgerExcento(SDataAccount accLedgerExcento) { this.accLedgerExcento = accLedgerExcento; }
     public SDataAccount getAccLedgerRetention1() { return accLedgerRetention1; }
     public void setAccLedgerRetention1(SDataAccount accLedgerRetention1) { this.accLedgerRetention1 = accLedgerRetention1; }
     public SDataAccount getAccLedgerretention2() { return accLedgerretention2; }
     public void setAccLedgerretention2(SDataAccount accLedgerretention2) { this.accLedgerretention2 = accLedgerretention2; }
-    public double getImpuesto0() { return impuesto0; }
-    public void setImpuesto0(double impuesto0) { this.impuesto0 = impuesto0; }
+    public double getTaxTrans2() { return taxTrans2; }
+    public void setTaxTrans2(double taxTrans2) { this.taxTrans2 = taxTrans2; }
     public double getRetention1() { return retention1; }
     public void setRetention1(double retention1) { this.retention1 = retention1; }
     public double getRetention2() { return retention2; }
     public void setRetention2(double retention2) { this.retention2 = retention2; }
-    public double getTaxableBase16() { return taxableBase16; }
-    public void setTaxableBase16(double taxableBase16) { this.taxableBase16 = taxableBase16; }
-    public double getTaxableBase0() { return taxableBase0; }
-    public void setTaxableBase0(double taxableBase0) { this.taxableBase0 = taxableBase0; }
-    public double getTaxableBaseExcento() { return taxableBaseExcento; }
-    public void setTaxableBaseExcento(double taxableBaseExcento) { this.taxableBaseExcento = taxableBaseExcento; }
-    public void setIsIva16(boolean isIva16) { this.isIva16 = isIva16; }
-    public boolean getIsIva16(){ return isIva16; }
-    public void setIsIva0(boolean isIva0) { this.isIva0 = isIva0; }
-    public boolean getIsIva0(){ return isIva0; }
-    public void setIsIvaExcento(boolean isIvaExcento) { this.isIvaExcento = isIvaExcento; }
-    public boolean getIsIvaExcento(){ return isIvaExcento; }
+    public double getTaxableBaseTrans1() { return taxableBaseTrans1; }
+    public void setTaxableBaseTrans1(double taxableBaseTrans1) { this.taxableBaseTrans1 = taxableBaseTrans1; }
+    public double getTaxableBaseTrans2() { return taxableBaseTrans2; }
+    public void setTaxableBaseTrans2(double taxableBaseTrans2) { this.taxableBaseTrans2 = taxableBaseTrans2; }
+    public double getTaxableBaseTrans3() { return taxableBaseTrans3; }
+    public void setTaxableBaseTrans3(double taxableBaseTrans3) { this.taxableBaseTrans3 = taxableBaseTrans3; }
+    public void setIsTrans1(boolean isTrans1) { this.isTrans1 = isTrans1; }
+    public boolean getIsTrans1(){ return isTrans1; }
+    public void setIsTrans2(boolean isTrans2) { this.isTrans2 = isTrans2; }
+    public boolean getIsTrans2(){ return isTrans2; }
+    public void setIsTrans3(boolean isTrans3) { this.isTrans3 = isTrans3; }
+    public boolean getIsTrans3(){ return isTrans3; }
     public void setIsRetention1(boolean isRetention1) { this.isRetention1 = isRetention1; }
     public boolean getIsRetention1(){ return isRetention1; }
     public void setIsRetention2(boolean isRetention2) { this.isRetention2 = isRetention2; }
     public boolean getIsRetention2(){ return isRetention2; }
-    public int[] getTaxKeyIva16() { return TaxKeyIva16; }
-    public int[] getTaxKeyIva0() { return TaxKeyIva0; }
-    public int[] getTaxKeyExcento() { return TaxKeyExcento; }
+    public int[] getTaxKeyTrans1() { return TaxKeyTrans1; }
+    public int[] getTaxKeyTrans2() { return TaxKeyTrans2; }
+    public int[] getTaxKeyTrans3() { return TaxKeyTrans3; }
     public int[] getTaxKeyRetention1() { return TaxKeyRetention1; }
     public int[] getTaxKeyRetention2() { return TaxKeyRetention2; }
-    public void setTaxKeyIva16(int [] taxKeyIva16) { this.TaxKeyIva16 = taxKeyIva16; }
-    public void setTaxKeyIva0(int [] taxKeyIva0) { this.TaxKeyIva0 = taxKeyIva0; }
-    public void setTaxKeyExcento(int [] taxKeyExcento) { this.TaxKeyExcento = taxKeyExcento; }
+    public void setTaxKeyTrans1(int [] taxKey) { this.TaxKeyTrans1 = taxKey; }
+    public void setTaxKeyTrans2(int [] taxKey) { this.TaxKeyTrans2 = taxKey; }
+    public void setTaxKeyTrans3(int [] taxKey) { this.TaxKeyTrans3 = taxKey; }
     public void setTaxKeyRetention1 (int [] taxKeyRetention1) { this.TaxKeyRetention1 = taxKeyRetention1; }
     public void setTaxKeyRetention2 (int [] taxKeyRetention2) { this.TaxKeyRetention2 = taxKeyRetention2; }
     
@@ -1084,8 +1053,19 @@ public boolean isPurchaseExpense;
         return result;
     }
 
-    public void calcularIva() {
-        final double IVA_RATE = 0.16;
+    /**
+     * Reparte el IVA capturado en el portal (sin taxes_info) entre el traslado 1 (con tasa) y el traslado 2 (sin tasa).
+     * La tasa es la del impuesto del traslado 1 en el catálogo (ver readJsonConfig).
+     * @param statement Statement para leer la tasa del impuesto.
+     * @throws Exception si el impuesto del traslado 1 no está configurado o su tasa no es mayor a 0.
+     */
+    public void calcularIva(final Statement statement) throws Exception {
+        final double IVA_RATE = new SWeekTaxCatalog(statement).getPercentage(TaxKeyTrans1);
+
+        if (IVA_RATE <= 0d) {
+            throw new Exception("No se puede calcular el impuesto del movimiento " + Id + ": el primer impuesto de la configuración '"
+                    + SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC + "' no existe o su tasa no es mayor a 0.");
+        }
         final double LIMIT_SUBTOTAL = 1.0;
 
         double total = Debe; // Total neto capturado
@@ -1104,7 +1084,7 @@ public boolean isPurchaseExpense;
         // ¿IVA capturado >= IVA calculado?
         boolean ivaCapturadoMayorIgual = ivaCapturado >= ivaCalculado;
 
-        // Subtotal IVA 16% calculado a partir del IVA capturado
+        // Subtotal gravado (traslado 1) calculado a partir del IVA capturado
         double sub16CalculadoBruto = ivaCapturado / IVA_RATE;
         double sub16Calculado = SLibUtils.roundAmount(sub16CalculadoBruto);
 
@@ -1114,7 +1094,7 @@ public boolean isPurchaseExpense;
         // ¿Subtotal sin IVA > límite?
         boolean sub0MayorLimite = sub0Calculado > LIMIT_SUBTOTAL;
 
-        // Subtotal sin IVA a agregarse a subtotal IVA 16%
+        // Subtotal sin IVA a agregarse al subtotal gravado (traslado 1)
         double sub0AgregarASub16;
         if (ivaCapturadoMayorIgual) {
             sub0AgregarASub16 = 0;
@@ -1131,8 +1111,8 @@ public boolean isPurchaseExpense;
         }
 
         // Contabilización SIIE
-        impuesto16 = ivaCapturado;
-        impuesto0 = 0;
+        taxTrans1 = ivaCapturado;
+        taxTrans2 = 0;
 
         double subtotal16SIIE;
         if (ivaCapturadoMayorIgual) {
@@ -1141,32 +1121,34 @@ public boolean isPurchaseExpense;
             subtotal16SIIE = sub16Calculado;
         }
         subtotal16SIIE += sub0AgregarASub16;
-        subtotal16 = SLibUtils.roundAmount(subtotal16SIIE);
+        subtotalTrans1 = SLibUtils.roundAmount(subtotal16SIIE);
 
-        subtotal0 = SLibUtils.roundAmount(sub0AContabilizar);
+        subtotalTrans2 = SLibUtils.roundAmount(sub0AContabilizar);
 
-        taxableBase16 = SLibUtils.roundAmount(subtotal16);
-        taxableBase0 = SLibUtils.roundAmount(subtotal0);
+        taxableBaseTrans1 = SLibUtils.roundAmount(subtotalTrans1);
+        taxableBaseTrans2 = SLibUtils.roundAmount(subtotalTrans2);
 
-        totalSinIva = Debe - ( impuesto16 != 0 ? impuesto16 : taxableBase16 ) - ( impuesto0 != 0 ? impuesto0 : taxableBase0 ) - ( impuestoExcento != 0 ? impuestoExcento : taxableBaseExcento );
+        totalSinIva = Debe - ( taxTrans1 != 0 ? taxTrans1 : taxableBaseTrans1 ) - ( taxTrans2 != 0 ? taxTrans2 : taxableBaseTrans2 ) - ( taxTrans3 != 0 ? taxTrans3 : taxableBaseTrans3 );
         retention1 = ameRetention;
     }
     
+    /**
+     * Llaves de impuesto por omisión, tomadas de la configuración en su orden: traslados 1, 2 y 3 son las tres primeras
+     * llaves de cfg-tax-trans-acc, y retención 1 la primera de cfg-tax-ret-acc. Las posiciones sin llave configurada quedan vacías.
+     * Si el portal envía taxes_info, sus llaves reemplazan a éstas.
+     */
     public void readJsonConfig(SGuiSession session, Statement statement) throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         JsonNode config = mapper.readTree(SCfgUtils.getParamValue(session.getStatement(), SDataConstantsSys.CFG_PARAM_SWAP_SERVICES_AVO_CONFIG));
-        ArrayList<String> arrPkAccTaxIva16 = SAuthJsonUtils.getValueOfElementAsTextArray(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "1");
-        ArrayList<String> arrPkAccTaxIva0 = SAuthJsonUtils.getValueOfElementAsTextArray(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "2");
-        ArrayList<String> arrPkAccTaxExc = SAuthJsonUtils.getValueOfElementAsTextArray(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "3");
-        ArrayList<String> arrPkAccRetention1 = SAuthJsonUtils.getValueOfElementAsTextArray(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_RET_ACC, "1");
-        
-        TaxKeyIva16 = new int[] { Integer.valueOf(arrPkAccTaxIva16.get(0)), Integer.valueOf(arrPkAccTaxIva16.get(1)) };
-        TaxKeyIva0 = new int[] { Integer.valueOf(arrPkAccTaxIva0.get(0)), Integer.valueOf(arrPkAccTaxIva0.get(1)) };
-        TaxKeyExcento = new int[] { Integer.valueOf(arrPkAccTaxExc.get(0)), Integer.valueOf(arrPkAccTaxExc.get(1)) };
-        TaxKeyRetention1 = new int[] { Integer.valueOf(arrPkAccRetention1.get(0)), Integer.valueOf(arrPkAccRetention1.get(1)) };
+        ArrayList<int[]> transKeys = SWeekTaxCatalog.readConfiguredTaxKeys(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC);
+        ArrayList<int[]> retKeys = SWeekTaxCatalog.readConfiguredTaxKeys(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_RET_ACC);
+
+        TaxKeyTrans1 = transKeys.size() > 0 ? transKeys.get(0) : new int[] { };
+        TaxKeyTrans2 = transKeys.size() > 1 ? transKeys.get(1) : new int[] { };
+        TaxKeyTrans3 = transKeys.size() > 2 ? transKeys.get(2) : new int[] { };
+        TaxKeyRetention1 = retKeys.size() > 0 ? retKeys.get(0) : new int[] { };
         TaxKeyRetention2 = new int[] { };
 
         // Las cuentas contables de los impuestos ya no se leen aquí: las asigna SDialogImportProcurementFacility.generateTax
-        // con las cuentas configuradas en la base de datos (accIva16, accIva0, accIvaExcento, accRetention1).
     }
 }

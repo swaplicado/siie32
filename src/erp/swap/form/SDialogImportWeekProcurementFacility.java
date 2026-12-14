@@ -98,8 +98,11 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     private final SDialogImportProcurementFacility moParent;
     /** Encabezado de la semana (caja, bodega, número de semana), necesario para las contrapartidas. */
     private SImportedBatchWeekMovProcurementFacility moBatchHeader;
-    /** Número de renglones que vienen del portal; los renglones generados van después de ellos. */
-    private int mnBaseCount;
+    /**
+     * Movimientos que vienen del portal, sin renglones generados.
+     * maImportedDocuments es lo que se muestra: cada movimiento seguido de sus impuestos, y al final las contrapartidas.
+     */
+    private ArrayList<SImportWeekMovProcurementFacility> maBaseDocuments = new ArrayList<>();
     /**
      * Ediciones de renglones generados (impuestos, retenciones y contrapartidas) aún no guardadas, por clave de renglón.
      * Se pasan a la pantalla de bodegas solo al guardar; si se cancela, se descartan.
@@ -259,18 +262,19 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
         jpProcessingN30 = new javax.swing.JPanel();
         jtfEntity = new javax.swing.JTextField();
         jpProcessingN31 = new javax.swing.JPanel();
-        jlImpuestoIVA16 = new javax.swing.JLabel();
+        jlTaxTrans1 = new javax.swing.JLabel();
         jpProcessingN32 = new javax.swing.JPanel();
-        jtfImpuestoIVA16 = new javax.swing.JTextField();
+        jtfTaxTrans1 = new javax.swing.JTextField();
         jpProcessingN33 = new javax.swing.JPanel();
-        jlSubTotalIva16 = new javax.swing.JLabel();
+        jlSubTotalTrans1 = new javax.swing.JLabel();
         jpProcessingN34 = new javax.swing.JPanel();
-        jtfSubTotalIva16 = new javax.swing.JTextField();
+        jtfSubTotalTrans1 = new javax.swing.JTextField();
         jpProcessingN35 = new javax.swing.JPanel();
-        jlSubTotalIVA0 = new javax.swing.JLabel();
+        jlSubTotalTrans2 = new javax.swing.JLabel();
         jpProcessingN36 = new javax.swing.JPanel();
-        jtfSubTotalIVA0 = new javax.swing.JTextField();
+        jtfSubTotalTrans2 = new javax.swing.JTextField();
 
+        setPreferredSize(new java.awt.Dimension(1024, 620));
         addWindowListener(new java.awt.event.WindowAdapter() {
             public void windowActivated(java.awt.event.WindowEvent evt) {
                 formWindowActivated(evt);
@@ -706,60 +710,60 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
 
         jpProcessingN31.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jlImpuestoIVA16.setText("Impuesto IVA 16:");
-        jlImpuestoIVA16.setPreferredSize(new java.awt.Dimension(150, 23));
-        jpProcessingN31.add(jlImpuestoIVA16);
+        jlTaxTrans1.setText("Traslado 1:");
+        jlTaxTrans1.setPreferredSize(new java.awt.Dimension(150, 23));
+        jpProcessingN31.add(jlTaxTrans1);
 
         jpProcessingN3.add(jpProcessingN31);
 
         jpProcessingN32.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jtfImpuestoIVA16.setEditable(false);
-        jtfImpuestoIVA16.setToolTipText("");
-        jtfImpuestoIVA16.setFocusable(false);
-        jtfImpuestoIVA16.setPreferredSize(new java.awt.Dimension(150, 23));
-        jpProcessingN32.add(jtfImpuestoIVA16);
+        jtfTaxTrans1.setEditable(false);
+        jtfTaxTrans1.setToolTipText("");
+        jtfTaxTrans1.setFocusable(false);
+        jtfTaxTrans1.setPreferredSize(new java.awt.Dimension(150, 23));
+        jpProcessingN32.add(jtfTaxTrans1);
 
         jpProcessingN3.add(jpProcessingN32);
 
         jpProcessingN33.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jlSubTotalIva16.setText("Subtotal IVA 16:");
-        jlSubTotalIva16.setPreferredSize(new java.awt.Dimension(150, 23));
-        jpProcessingN33.add(jlSubTotalIva16);
+        jlSubTotalTrans1.setText("Subtotal traslado 1:");
+        jlSubTotalTrans1.setPreferredSize(new java.awt.Dimension(150, 23));
+        jpProcessingN33.add(jlSubTotalTrans1);
 
         jpProcessingN3.add(jpProcessingN33);
 
         jpProcessingN34.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jtfSubTotalIva16.setEditable(false);
-        jtfSubTotalIva16.setToolTipText("");
-        jtfSubTotalIva16.setFocusable(false);
-        jtfSubTotalIva16.setPreferredSize(new java.awt.Dimension(150, 23));
-        jtfSubTotalIva16.addActionListener(new java.awt.event.ActionListener() {
+        jtfSubTotalTrans1.setEditable(false);
+        jtfSubTotalTrans1.setToolTipText("");
+        jtfSubTotalTrans1.setFocusable(false);
+        jtfSubTotalTrans1.setPreferredSize(new java.awt.Dimension(150, 23));
+        jtfSubTotalTrans1.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
-                jtfSubTotalIva16ActionPerformed(evt);
+                jtfSubTotalTrans1ActionPerformed(evt);
             }
         });
-        jpProcessingN34.add(jtfSubTotalIva16);
+        jpProcessingN34.add(jtfSubTotalTrans1);
 
         jpProcessingN3.add(jpProcessingN34);
 
         jpProcessingN35.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jlSubTotalIVA0.setText("Subtotal IVA 0:");
-        jlSubTotalIVA0.setPreferredSize(new java.awt.Dimension(150, 23));
-        jpProcessingN35.add(jlSubTotalIVA0);
+        jlSubTotalTrans2.setText("Subtotal traslado 2:");
+        jlSubTotalTrans2.setPreferredSize(new java.awt.Dimension(150, 23));
+        jpProcessingN35.add(jlSubTotalTrans2);
 
         jpProcessingN3.add(jpProcessingN35);
 
         jpProcessingN36.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jtfSubTotalIVA0.setEditable(false);
-        jtfSubTotalIVA0.setToolTipText("");
-        jtfSubTotalIVA0.setFocusable(false);
-        jtfSubTotalIVA0.setPreferredSize(new java.awt.Dimension(150, 23));
-        jpProcessingN36.add(jtfSubTotalIVA0);
+        jtfSubTotalTrans2.setEditable(false);
+        jtfSubTotalTrans2.setToolTipText("");
+        jtfSubTotalTrans2.setFocusable(false);
+        jtfSubTotalTrans2.setPreferredSize(new java.awt.Dimension(150, 23));
+        jpProcessingN36.add(jtfSubTotalTrans2);
 
         jpProcessingN3.add(jpProcessingN36);
 
@@ -779,9 +783,9 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
         // TODO add your handling code here:
     }//GEN-LAST:event_jtfAccountingAccountActionPerformed
 
-    private void jtfSubTotalIva16ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jtfSubTotalIva16ActionPerformed
+    private void jtfSubTotalTrans1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jtfSubTotalTrans1ActionPerformed
         // TODO add your handling code here:
-    }//GEN-LAST:event_jtfSubTotalIva16ActionPerformed
+    }//GEN-LAST:event_jtfSubTotalTrans1ActionPerformed
 
     private void jtfTotHaberActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jtfTotHaberActionPerformed
         // TODO add your handling code here:
@@ -814,11 +818,11 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     private javax.swing.JLabel jlDebe;
     private javax.swing.JLabel jlEntity;
     private javax.swing.JLabel jlHaber;
-    private javax.swing.JLabel jlImpuestoIVA16;
+    private javax.swing.JLabel jlTaxTrans1;
     private javax.swing.JLabel jlItem;
     private javax.swing.JLabel jlProgress;
-    private javax.swing.JLabel jlSubTotalIVA0;
-    private javax.swing.JLabel jlSubTotalIva16;
+    private javax.swing.JLabel jlSubTotalTrans2;
+    private javax.swing.JLabel jlSubTotalTrans1;
     private javax.swing.JLabel jlTotDebe;
     private javax.swing.JLabel jlTotHaber;
     private javax.swing.JLabel jlTotKilos;
@@ -840,6 +844,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     private javax.swing.JPanel jpDownload;
     private javax.swing.JPanel jpDownloadE;
     private javax.swing.JPanel jpDownloadE1;
+    private javax.swing.JPanel jpDownloadE10;
     private javax.swing.JPanel jpDownloadE2;
     private javax.swing.JPanel jpDownloadE3;
     private javax.swing.JPanel jpDownloadE4;
@@ -848,7 +853,6 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     private javax.swing.JPanel jpDownloadE7;
     private javax.swing.JPanel jpDownloadE8;
     private javax.swing.JPanel jpDownloadE9;
-    private javax.swing.JPanel jpDownloadE10;
     private javax.swing.JPanel jpDownloadW;
     private javax.swing.JPanel jpDownloadW1;
     private javax.swing.JPanel jpDownloadW4;
@@ -897,11 +901,11 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     private javax.swing.JTextField jtfHaber;
     private javax.swing.JTextField jtfHeadProcurement;
     private javax.swing.JTextField jtfHeadWeek;
-    private javax.swing.JTextField jtfImpuestoIVA16;
+    private javax.swing.JTextField jtfTaxTrans1;
     private javax.swing.JTextField jtfItem;
     private javax.swing.JTextField jtfProcurement;
-    private javax.swing.JTextField jtfSubTotalIVA0;
-    private javax.swing.JTextField jtfSubTotalIva16;
+    private javax.swing.JTextField jtfSubTotalTrans2;
+    private javax.swing.JTextField jtfSubTotalTrans1;
     private javax.swing.JTextField jtfTotDebe;
     private javax.swing.JTextField jtfTotHaber;
     private javax.swing.JTextField jtfTotKilos;
@@ -1072,7 +1076,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                     .append("\"movements\": ").append("[");
             
             for (int i = 0; i < smaEdited.size(); i++) {
-                SImportWeekMovProcurementFacility row = maImportedDocuments.get(smaEdited.get(i));
+                SImportWeekMovProcurementFacility row = maBaseDocuments.get(smaEdited.get(i)); // smaEdited guarda posiciones en maBaseDocuments
 
                 // Actualizar progreso
                 int progress = (int) ((++countUpdated / (double) total) * 100);
@@ -1103,21 +1107,21 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                         jsonMovements.append(", ").append("\"taxes_info\": ").append("{"
                                 + "\"iva16\": " 
                                     + "{"
-                                        + "\"taxKey\" : " + (row.getTaxKeyIva16().length > 0 ? "[" + row.getTaxKeyIva16()[0] + ", " + row.getTaxKeyIva16()[1] + "]" : "[]" ) +  ", "
-                                        + "\"taxableBase\" : " + row.getTaxableBase16() + ", "
-                                        + "\"impuesto\" : " + row.getImpuesto16()
+                                        + "\"taxKey\" : " + (row.getTaxKeyTrans1().length > 0 ? "[" + row.getTaxKeyTrans1()[0] + ", " + row.getTaxKeyTrans1()[1] + "]" : "[]" ) +  ", "
+                                        + "\"taxableBase\" : " + row.getTaxableBaseTrans1() + ", "
+                                        + "\"impuesto\" : " + row.getTaxTrans1()
                                     + "},"
                                 + "\"iva0\": "
                                     + "{"
-                                        + "\"taxKey\" : " + (row.getTaxKeyIva0().length > 0 ? "[" + row.getTaxKeyIva0()[0] + ", " + row.getTaxKeyIva0()[1] + "]" : "[]" ) +  ", "
-                                        + "\"taxableBase\" : " + row.getTaxableBase0() + ", "
-                                        + "\"impuesto\" : " + row.getImpuesto0()
+                                        + "\"taxKey\" : " + (row.getTaxKeyTrans2().length > 0 ? "[" + row.getTaxKeyTrans2()[0] + ", " + row.getTaxKeyTrans2()[1] + "]" : "[]" ) +  ", "
+                                        + "\"taxableBase\" : " + row.getTaxableBaseTrans2() + ", "
+                                        + "\"impuesto\" : " + row.getTaxTrans2()
                                     + "},"
                                 + "\"ivaExcento\": "
                                     + "{"
-                                        + "\"taxKey\" : " + (row.getTaxKeyExcento().length > 0 ? "[" + row.getTaxKeyExcento()[0] + ", " + row.getTaxKeyExcento()[1] + "]" : "[]" ) +  ", "
-                                        + "\"taxableBase\" : " + row.getTaxableBaseExcento() + ", "
-                                        + "\"impuesto\" : " + row.getImpuestoExcento()
+                                        + "\"taxKey\" : " + (row.getTaxKeyTrans3().length > 0 ? "[" + row.getTaxKeyTrans3()[0] + ", " + row.getTaxKeyTrans3()[1] + "]" : "[]" ) +  ", "
+                                        + "\"taxableBase\" : " + row.getTaxableBaseTrans3() + ", "
+                                        + "\"impuesto\" : " + row.getTaxTrans3()
                                     + "},"
                                 + "\"retention1\": "
                                     + "{"
@@ -1327,12 +1331,11 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                         SImportWeekMovProcurementFacility oWeekProcurementFacility = new SImportWeekMovProcurementFacility(docNode, statement, (SClientInterface) miClient, oProcurementFacility);
                         oWeekProcurementFacility.setMnFacilitySeasonWeekId(oProcurementFacility.FacilitySeasonWeekId);
                         oWeekProcurementFacility.setMnSortingPosition(oProcurementFacility.mnSortingPosition);
-                        maImportedDocuments.add(oWeekProcurementFacility);
+                        maBaseDocuments.add(oWeekProcurementFacility);
                     }
                 }
 
                 // Renglones generados (impuestos y contrapartidas), igual que al contabilizar
-                mnBaseCount = maImportedDocuments.size();
                 moPendingGeneratedEdits.clear();
                 moBatchHeader = moParent.requestBatchHeader(oProcurementFacility);
                 rebuildGeneratedMovements();
@@ -1365,14 +1368,16 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
     /**
      * Vuelve a generar los renglones de impuestos y contrapartidas a partir de los movimientos del portal.
      * Las ediciones manuales guardadas en la pantalla de bodegas prevalecen sobre los renglones recalculados.
+     * Orden: movimiento 1, sus impuestos (IVA y retenciones), movimiento 2, sus impuestos, ..., contrapartidas.
      */
     private void rebuildGeneratedMovements() {
-        while (maImportedDocuments.size() > mnBaseCount) {
-            maImportedDocuments.remove(maImportedDocuments.size() - 1);
-        }
+        maImportedDocuments.clear();
 
         if (moBatchHeader != null) {
-            maImportedDocuments.addAll(moParent.buildGeneratedMovements(moBatchHeader, new ArrayList<>(maImportedDocuments.subList(0, mnBaseCount)), moPendingGeneratedEdits));
+            maImportedDocuments.addAll(moParent.buildPreviewMovements(moBatchHeader, maBaseDocuments, moPendingGeneratedEdits));
+        }
+        else {
+            maImportedDocuments.addAll(maBaseDocuments);
         }
     }
 
@@ -1390,7 +1395,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
             totDebe += oMov.getAccountingDebit();
             totHaber += oMov.getHaber();
 
-            if (i < mnBaseCount) {
+            if (!oMov.isGenerated()) {
                 totKilos += oMov.getStock_in(); // los impuestos copian los kilos de su movimiento base
             }
         }
@@ -1485,6 +1490,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
         try {
             mbDocumentsBeingUpdated = true; // prevents item-state-change events from being handled!
             maImportedDocuments.clear();
+            maBaseDocuments.clear();
             maCRPs.clear();
 
             moImportationsGrid.populateGrid(new Vector<>());
@@ -1540,8 +1546,11 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                 // Movimiento del portal: se envía al portal al guardar
                 selected.recalcTotalSinIva();
 
-                if (!smaEdited.contains(index)) {
-                    smaEdited.add(index);
+                // Se guarda su posición entre los movimientos del portal (en la tabla cambia al recalcular los impuestos)
+                int baseIndex = indexOfInstance(maBaseDocuments, selected);
+
+                if (baseIndex >= 0 && !smaEdited.contains(baseIndex)) {
+                    smaEdited.add(baseIndex);
                 }
             }
 
@@ -1550,10 +1559,27 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
             updateTotals();
             populateWeekProcurementFacilityGrid(maImportedDocuments, true);
 
-            if (index < maImportedDocuments.size()) {
-                moImportationsGrid.setSelectedGridRow(index);
+            // Volver a seleccionar el movimiento editado; si era un renglón generado (se recrea), conservar la posición
+            int newIndex = indexOfInstance(maImportedDocuments, selected);
+            if (newIndex < 0) {
+                newIndex = Math.min(index, maImportedDocuments.size() - 1);
+            }
+            if (newIndex >= 0) {
+                moImportationsGrid.setSelectedGridRow(newIndex);
             }
         }
+    }
+
+    /**
+     * Posición de un renglón en la lista, comparando por instancia (no por equals).
+     */
+    private static int indexOfInstance(final List<SImportWeekMovProcurementFacility> list, final SImportWeekMovProcurementFacility row) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i) == row) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /**
@@ -1596,17 +1622,17 @@ target.setItemAuxPurchaseExpense(
         target.setDataBizPartner(source.oDataBizPartner);
         target.setDataAccountCash(source.moDataAccountCash);
 
-        target.setTaxKeyIva16(source.TaxKeyIva16);
-        target.setTaxKeyIva0(source.TaxKeyIva0);
-        target.setTaxKeyExcento(source.TaxKeyExcento);
+        target.setTaxKeyTrans1(source.TaxKeyTrans1);
+        target.setTaxKeyTrans2(source.TaxKeyTrans2);
+        target.setTaxKeyTrans3(source.TaxKeyTrans3);
 
-        target.setImpuesto16(source.impuesto16);
-        target.setImpuesto0(source.impuesto0);
-        target.setImpuestoExcento(source.impuestoExcento);
+        target.setTaxTrans1(source.taxTrans1);
+        target.setTaxTrans2(source.taxTrans2);
+        target.setTaxTrans3(source.taxTrans3);
 
-        target.setTaxableBase16(source.taxableBase16);
-        target.setTaxableBase0(source.taxableBase0);
-        target.setTaxableBaseExcento(source.taxableBaseExcento);
+        target.setTaxableBaseTrans1(source.taxableBaseTrans1);
+        target.setTaxableBaseTrans2(source.taxableBaseTrans2);
+        target.setTaxableBaseTrans3(source.taxableBaseTrans3);
 
         target.setTaxKeyRetention1(source.TaxKeyRetention1);
         target.setTaxKeyRetention2(source.TaxKeyRetention2);
@@ -1648,18 +1674,18 @@ target.setItemAuxPurchaseExpense(
             if (oMov.getDataAccountCash() != null) {
                 jtfEntity.setText(String.valueOf(oMov.getDataAccountCash().getPkAccountCashId()));
             }
-            jtfSubTotalIva16.setText(String.valueOf(oMov.getSubtotal16()));
-            jtfImpuestoIVA16.setText(String.valueOf(oMov.getImpuesto16()));
-            jtfSubTotalIVA0.setText(String.valueOf(oMov.getSubtotal0()));
+            jtfSubTotalTrans1.setText(String.valueOf(oMov.getSubtotalTrans1()));
+            jtfTaxTrans1.setText(String.valueOf(oMov.getTaxTrans1()));
+            jtfSubTotalTrans2.setText(String.valueOf(oMov.getSubtotalTrans2()));
         } else {
             jtfAccountingAccount.setText("");
             jtfDebe.setText("");
             jtfHaber.setText("");
             jtfItem.setText("");
             jtfEntity.setText("");
-            jtfSubTotalIva16.setText("");
-            jtfImpuestoIVA16.setText("");
-            jtfSubTotalIVA0.setText("");
+            jtfSubTotalTrans1.setText("");
+            jtfTaxTrans1.setText("");
+            jtfSubTotalTrans2.setText("");
         }
     }
 

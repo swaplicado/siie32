@@ -4,7 +4,11 @@
  */
 package erp.swap.form;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import erp.client.SClientInterface;
+import erp.mcfg.data.SCfgUtils;
+import erp.swap.SSwapConsts;
 import erp.data.SDataConstants;
 import erp.data.SDataConstantsSys;
 import erp.data.SDataUtilities;
@@ -67,13 +71,17 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     private int mnOptionsEntityType;
     private SFormField moFieldFkItemId_n;
     
-    private SFormField moAccIva16;
-    private SFormField moAccIva0;
-    private SFormField moAccExcento;
-    private SFormField moAccRetention1;
-    private SFormField moAccRetention2;
+    private SFormField moFieldTaxTrans1;
+    private SFormField moFieldTaxTrans2;
+    private SFormField moFieldTaxTrans3;
+    private SFormField moFieldTaxRet1;
+    private SFormField moFieldTaxRet2;
     /** Indica que se están cargando los datos del movimiento (setData): no se ponen en 0 los importes de los impuestos. */
     private boolean mbSettingData;
+    /** Catálogo completo de impuestos (índice 0: "(Seleccionar…)"); los combos solo muestran los de la configuración. */
+    private ArrayList<SFormComponentItem> maAllTaxItems;
+    /** Nombre y tasa de los impuestos del catálogo. */
+    private SWeekTaxCatalog moTaxCatalog;
     
     private int mnOptionsItemType;
     private boolean mbIsItemRequired;
@@ -159,8 +167,8 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         jcbFkEntityId_n = new javax.swing.JComboBox<>();
         jbFkEntityId_n = new javax.swing.JButton();
         jPanel15 = new javax.swing.JPanel();
-        jlSubTotal16 = new javax.swing.JLabel();
-        moSubTotal16 = new sa.lib.gui.bean.SBeanFieldDecimal();
+        jlSubTotal = new javax.swing.JLabel();
+        moSubTotal = new sa.lib.gui.bean.SBeanFieldDecimal();
         jckIsInvoiced = new javax.swing.JCheckBox();
         jPanel21 = new javax.swing.JPanel();
         jPanel23 = new javax.swing.JPanel();
@@ -171,23 +179,23 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         jlTaxRetention = new javax.swing.JLabel();
         jlRetentions = new javax.swing.JLabel();
         jPanel18 = new javax.swing.JPanel();
-        jcbAccIva16 = new javax.swing.JComboBox<>();
-        moTaxableBaseIva16 = new sa.lib.gui.bean.SBeanFieldDecimal();
-        moIva16 = new sa.lib.gui.bean.SBeanFieldDecimal();
+        jcbTaxTrans1 = new javax.swing.JComboBox<>();
+        moTaxableBaseTrans1 = new sa.lib.gui.bean.SBeanFieldDecimal();
+        moTaxTrans1 = new sa.lib.gui.bean.SBeanFieldDecimal();
         jlImpuesto17 = new javax.swing.JLabel();
-        jcbAccRetention1 = new javax.swing.JComboBox<>();
+        jcbTaxRet1 = new javax.swing.JComboBox<>();
         moRetention1 = new sa.lib.gui.bean.SBeanFieldDecimal();
         jPanel20 = new javax.swing.JPanel();
-        jcbAccIva0 = new javax.swing.JComboBox<>();
-        moTaxableBaseIva0 = new sa.lib.gui.bean.SBeanFieldDecimal();
-        moIva0 = new sa.lib.gui.bean.SBeanFieldDecimal();
+        jcbTaxTrans2 = new javax.swing.JComboBox<>();
+        moTaxableBaseTrans2 = new sa.lib.gui.bean.SBeanFieldDecimal();
+        moTaxTrans2 = new sa.lib.gui.bean.SBeanFieldDecimal();
         jlImpuesto18 = new javax.swing.JLabel();
-        jcbAccRetention2 = new javax.swing.JComboBox<>();
+        jcbTaxRet2 = new javax.swing.JComboBox<>();
         moRetention2 = new sa.lib.gui.bean.SBeanFieldDecimal();
         jPanel22 = new javax.swing.JPanel();
-        jcbAccExcento = new javax.swing.JComboBox<>();
-        moTaxableBaseIvaExcento = new sa.lib.gui.bean.SBeanFieldDecimal();
-        moExcento = new sa.lib.gui.bean.SBeanFieldDecimal();
+        jcbTaxTrans3 = new javax.swing.JComboBox<>();
+        moTaxableBaseTrans3 = new sa.lib.gui.bean.SBeanFieldDecimal();
+        moTaxTrans3 = new sa.lib.gui.bean.SBeanFieldDecimal();
         jlImpuesto19 = new javax.swing.JLabel();
         jPanel7 = new javax.swing.JPanel();
         moCostCenterPanel = new erp.gui.account.SBeanPanelAccount();
@@ -388,10 +396,10 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
 
         jPanel15.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jlSubTotal16.setText("Subtotal:");
-        jlSubTotal16.setPreferredSize(new java.awt.Dimension(120, 23));
-        jPanel15.add(jlSubTotal16);
-        jPanel15.add(moSubTotal16);
+        jlSubTotal.setText("Subtotal:");
+        jlSubTotal.setPreferredSize(new java.awt.Dimension(120, 23));
+        jPanel15.add(jlSubTotal);
+        jPanel15.add(moSubTotal);
 
         jckIsInvoiced.setText("Facturado");
         jckIsInvoiced.setFocusable(false);
@@ -437,34 +445,34 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
 
         jPanel18.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jcbAccIva16.setMaximumRowCount(16);
-        jcbAccIva16.setMaximumSize(new java.awt.Dimension(315, 23));
-        jcbAccIva16.setMinimumSize(new java.awt.Dimension(315, 23));
-        jcbAccIva16.setPreferredSize(new java.awt.Dimension(150, 23));
-        jPanel18.add(jcbAccIva16);
+        jcbTaxTrans1.setMaximumRowCount(16);
+        jcbTaxTrans1.setMaximumSize(new java.awt.Dimension(315, 23));
+        jcbTaxTrans1.setMinimumSize(new java.awt.Dimension(315, 23));
+        jcbTaxTrans1.setPreferredSize(new java.awt.Dimension(150, 23));
+        jPanel18.add(jcbTaxTrans1);
 
-        moTaxableBaseIva16.addActionListener(new java.awt.event.ActionListener() {
+        moTaxableBaseTrans1.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
-                moTaxableBaseIva16ActionPerformed(evt);
+                moTaxableBaseTrans1ActionPerformed(evt);
             }
         });
-        jPanel18.add(moTaxableBaseIva16);
+        jPanel18.add(moTaxableBaseTrans1);
 
-        moIva16.addActionListener(new java.awt.event.ActionListener() {
+        moTaxTrans1.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
-                moIva16ActionPerformed(evt);
+                moTaxTrans1ActionPerformed(evt);
             }
         });
-        jPanel18.add(moIva16);
+        jPanel18.add(moTaxTrans1);
 
         jlImpuesto17.setPreferredSize(new java.awt.Dimension(10, 23));
         jPanel18.add(jlImpuesto17);
 
-        jcbAccRetention1.setMaximumRowCount(16);
-        jcbAccRetention1.setMaximumSize(new java.awt.Dimension(315, 23));
-        jcbAccRetention1.setMinimumSize(new java.awt.Dimension(315, 23));
-        jcbAccRetention1.setPreferredSize(new java.awt.Dimension(150, 23));
-        jPanel18.add(jcbAccRetention1);
+        jcbTaxRet1.setMaximumRowCount(16);
+        jcbTaxRet1.setMaximumSize(new java.awt.Dimension(315, 23));
+        jcbTaxRet1.setMinimumSize(new java.awt.Dimension(315, 23));
+        jcbTaxRet1.setPreferredSize(new java.awt.Dimension(150, 23));
+        jPanel18.add(jcbTaxRet1);
 
         moRetention1.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
@@ -477,28 +485,28 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
 
         jPanel20.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jcbAccIva0.setMaximumRowCount(16);
-        jcbAccIva0.setMaximumSize(new java.awt.Dimension(315, 23));
-        jcbAccIva0.setMinimumSize(new java.awt.Dimension(315, 23));
-        jcbAccIva0.setPreferredSize(new java.awt.Dimension(150, 23));
-        jPanel20.add(jcbAccIva0);
+        jcbTaxTrans2.setMaximumRowCount(16);
+        jcbTaxTrans2.setMaximumSize(new java.awt.Dimension(315, 23));
+        jcbTaxTrans2.setMinimumSize(new java.awt.Dimension(315, 23));
+        jcbTaxTrans2.setPreferredSize(new java.awt.Dimension(150, 23));
+        jPanel20.add(jcbTaxTrans2);
 
-        moTaxableBaseIva0.addActionListener(new java.awt.event.ActionListener() {
+        moTaxableBaseTrans2.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
-                moTaxableBaseIva0ActionPerformed(evt);
+                moTaxableBaseTrans2ActionPerformed(evt);
             }
         });
-        jPanel20.add(moTaxableBaseIva0);
-        jPanel20.add(moIva0);
+        jPanel20.add(moTaxableBaseTrans2);
+        jPanel20.add(moTaxTrans2);
 
         jlImpuesto18.setPreferredSize(new java.awt.Dimension(10, 23));
         jPanel20.add(jlImpuesto18);
 
-        jcbAccRetention2.setMaximumRowCount(16);
-        jcbAccRetention2.setMaximumSize(new java.awt.Dimension(315, 23));
-        jcbAccRetention2.setMinimumSize(new java.awt.Dimension(315, 23));
-        jcbAccRetention2.setPreferredSize(new java.awt.Dimension(150, 23));
-        jPanel20.add(jcbAccRetention2);
+        jcbTaxRet2.setMaximumRowCount(16);
+        jcbTaxRet2.setMaximumSize(new java.awt.Dimension(315, 23));
+        jcbTaxRet2.setMinimumSize(new java.awt.Dimension(315, 23));
+        jcbTaxRet2.setPreferredSize(new java.awt.Dimension(150, 23));
+        jPanel20.add(jcbTaxRet2);
 
         moRetention2.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
@@ -511,19 +519,19 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
 
         jPanel22.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jcbAccExcento.setMaximumRowCount(16);
-        jcbAccExcento.setMaximumSize(new java.awt.Dimension(315, 23));
-        jcbAccExcento.setMinimumSize(new java.awt.Dimension(315, 23));
-        jcbAccExcento.setPreferredSize(new java.awt.Dimension(150, 23));
-        jPanel22.add(jcbAccExcento);
+        jcbTaxTrans3.setMaximumRowCount(16);
+        jcbTaxTrans3.setMaximumSize(new java.awt.Dimension(315, 23));
+        jcbTaxTrans3.setMinimumSize(new java.awt.Dimension(315, 23));
+        jcbTaxTrans3.setPreferredSize(new java.awt.Dimension(150, 23));
+        jPanel22.add(jcbTaxTrans3);
 
-        moTaxableBaseIvaExcento.addActionListener(new java.awt.event.ActionListener() {
+        moTaxableBaseTrans3.addActionListener(new java.awt.event.ActionListener() {
             public void actionPerformed(java.awt.event.ActionEvent evt) {
-                moTaxableBaseIvaExcentoActionPerformed(evt);
+                moTaxableBaseTrans3ActionPerformed(evt);
             }
         });
-        jPanel22.add(moTaxableBaseIvaExcento);
-        jPanel22.add(moExcento);
+        jPanel22.add(moTaxableBaseTrans3);
+        jPanel22.add(moTaxTrans3);
 
         jlImpuesto19.setPreferredSize(new java.awt.Dimension(10, 23));
         jPanel22.add(jlImpuesto19);
@@ -553,9 +561,9 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         // TODO add your handling code here:
     }//GEN-LAST:event_moKilosActionPerformed
 
-    private void moIva16ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_moIva16ActionPerformed
+    private void moTaxTrans1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_moTaxTrans1ActionPerformed
         // TODO add your handling code here:
-    }//GEN-LAST:event_moIva16ActionPerformed
+    }//GEN-LAST:event_moTaxTrans1ActionPerformed
 
     private void moRetention1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_moRetention1ActionPerformed
         // TODO add your handling code here:
@@ -565,17 +573,17 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         // TODO add your handling code here:
     }//GEN-LAST:event_moRetention2ActionPerformed
 
-    private void moTaxableBaseIva16ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_moTaxableBaseIva16ActionPerformed
+    private void moTaxableBaseTrans1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_moTaxableBaseTrans1ActionPerformed
         // TODO add your handling code here:
-    }//GEN-LAST:event_moTaxableBaseIva16ActionPerformed
+    }//GEN-LAST:event_moTaxableBaseTrans1ActionPerformed
 
-    private void moTaxableBaseIva0ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_moTaxableBaseIva0ActionPerformed
+    private void moTaxableBaseTrans2ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_moTaxableBaseTrans2ActionPerformed
         // TODO add your handling code here:
-    }//GEN-LAST:event_moTaxableBaseIva0ActionPerformed
+    }//GEN-LAST:event_moTaxableBaseTrans2ActionPerformed
 
-    private void moTaxableBaseIvaExcentoActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_moTaxableBaseIvaExcentoActionPerformed
+    private void moTaxableBaseTrans3ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_moTaxableBaseTrans3ActionPerformed
         // TODO add your handling code here:
-    }//GEN-LAST:event_moTaxableBaseIvaExcentoActionPerformed
+    }//GEN-LAST:event_moTaxableBaseTrans3ActionPerformed
 
     private void jckIsInvoicedActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jckIsInvoicedActionPerformed
         // TODO add your handling code here:
@@ -605,11 +613,11 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     private javax.swing.JPanel jPanel8;
     private javax.swing.JButton jbFkBizPartnerId_nr;
     private javax.swing.JButton jbFkEntityId_n;
-    private javax.swing.JComboBox<SFormComponentItem> jcbAccExcento;
-    private javax.swing.JComboBox<SFormComponentItem> jcbAccIva0;
-    private javax.swing.JComboBox<SFormComponentItem> jcbAccIva16;
-    private javax.swing.JComboBox<SFormComponentItem> jcbAccRetention1;
-    private javax.swing.JComboBox<SFormComponentItem> jcbAccRetention2;
+    private javax.swing.JComboBox<SFormComponentItem> jcbTaxTrans3;
+    private javax.swing.JComboBox<SFormComponentItem> jcbTaxTrans2;
+    private javax.swing.JComboBox<SFormComponentItem> jcbTaxTrans1;
+    private javax.swing.JComboBox<SFormComponentItem> jcbTaxRet1;
+    private javax.swing.JComboBox<SFormComponentItem> jcbTaxRet2;
     private javax.swing.JComboBox<SFormComponentItem> jcbFkBizPartnerId_nr;
     private javax.swing.JComboBox<SFormComponentItem> jcbFkEntityId_n;
     private javax.swing.JCheckBox jckIsInvoiced;
@@ -631,7 +639,7 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     private javax.swing.JLabel jlRetentions;
     private javax.swing.JLabel jlStockIn;
     private javax.swing.JLabel jlStockIn1;
-    private javax.swing.JLabel jlSubTotal16;
+    private javax.swing.JLabel jlSubTotal;
     private javax.swing.JLabel jlTaxPassed;
     private javax.swing.JLabel jlTaxRetention;
     private javax.swing.JLabel jlTaxableBase;
@@ -642,21 +650,21 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     private erp.gui.account.SBeanPanelAccount moCostCenterPanel;
     private sa.lib.gui.bean.SBeanFieldKey moCurrencyId;
     private sa.lib.gui.bean.SBeanFieldDecimal moDebe;
-    private sa.lib.gui.bean.SBeanFieldDecimal moExcento;
+    private sa.lib.gui.bean.SBeanFieldDecimal moTaxTrans3;
     private sa.lib.gui.bean.SBeanFieldDecimal moHaber;
     private sa.lib.gui.bean.SBeanFieldKey moItem;
     private sa.lib.gui.bean.SBeanFieldKey moItem2;
-    private sa.lib.gui.bean.SBeanFieldDecimal moIva0;
-    private sa.lib.gui.bean.SBeanFieldDecimal moIva16;
+    private sa.lib.gui.bean.SBeanFieldDecimal moTaxTrans2;
+    private sa.lib.gui.bean.SBeanFieldDecimal moTaxTrans1;
     private sa.lib.gui.bean.SBeanFieldDecimal moKilos;
     private sa.lib.gui.bean.SBeanFieldText moReference;
     private sa.lib.gui.bean.SBeanFieldDecimal moRetention1;
     private sa.lib.gui.bean.SBeanFieldDecimal moRetention2;
     private sa.lib.gui.bean.SBeanFieldDecimal moStockIn;
-    private sa.lib.gui.bean.SBeanFieldDecimal moSubTotal16;
-    private sa.lib.gui.bean.SBeanFieldDecimal moTaxableBaseIva0;
-    private sa.lib.gui.bean.SBeanFieldDecimal moTaxableBaseIva16;
-    private sa.lib.gui.bean.SBeanFieldDecimal moTaxableBaseIvaExcento;
+    private sa.lib.gui.bean.SBeanFieldDecimal moSubTotal;
+    private sa.lib.gui.bean.SBeanFieldDecimal moTaxableBaseTrans2;
+    private sa.lib.gui.bean.SBeanFieldDecimal moTaxableBaseTrans1;
+    private sa.lib.gui.bean.SBeanFieldDecimal moTaxableBaseTrans3;
     private sa.lib.gui.bean.SBeanFieldDecimal moUnitCost;
     // End of variables declaration//GEN-END:variables
 
@@ -691,19 +699,19 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moFieldFkEntityId_n = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbFkEntityId_n, jlFkEntityId_n);
         moFieldFkEntityId_n.setPickerButton(jbFkEntityId_n);
         
-        moAccIva16 = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbAccIva16, jlTaxPassed);
-        moAccIva0 = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbAccIva0, jlTaxPassed);
-        moAccExcento = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbAccExcento, jlTaxPassed);
-        moAccRetention1 = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbAccRetention1, jlTaxRetention);
-        moAccRetention2 = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbAccRetention2, jlTaxRetention);
+        moFieldTaxTrans1 = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbTaxTrans1, jlTaxPassed);
+        moFieldTaxTrans2 = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbTaxTrans2, jlTaxPassed);
+        moFieldTaxTrans3 = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbTaxTrans3, jlTaxPassed);
+        moFieldTaxRet1 = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbTaxRet1, jlTaxRetention);
+        moFieldTaxRet2 = new SFormField((SClientInterface) miClient, SLibConstants.DATA_TYPE_KEY, false, jcbTaxRet2, jlTaxRetention);
         
-        moSubTotal16.setDecimalSettings(SGuiUtils.getLabelName(jlSubTotal16), SGuiConsts.GUI_TYPE_DEC_AMT, false);
-        moTaxableBaseIva16.setDecimalSettings(SGuiUtils.getLabelName(jlTaxableBase), SGuiConsts.GUI_TYPE_DEC_AMT, false);
-        moIva16.setDecimalSettings(SGuiUtils.getLabelName(jlTaxes), SGuiConsts.GUI_TYPE_DEC_AMT, false);
-        moIva0.setDecimalSettings(SGuiUtils.getLabelName(jlTaxes), SGuiConsts.GUI_TYPE_DEC_AMT, false);
-        moTaxableBaseIva0.setDecimalSettings(SGuiUtils.getLabelName(jlTaxableBase), SGuiConsts.GUI_TYPE_DEC_AMT, false);
-        moTaxableBaseIvaExcento.setDecimalSettings(SGuiUtils.getLabelName(jlTaxableBase), SGuiConsts.GUI_TYPE_DEC_AMT, false);
-        moExcento.setDecimalSettings(SGuiUtils.getLabelName(jlTaxes), SGuiConsts.GUI_TYPE_DEC_AMT, false);
+        moSubTotal.setDecimalSettings(SGuiUtils.getLabelName(jlSubTotal), SGuiConsts.GUI_TYPE_DEC_AMT, false);
+        moTaxableBaseTrans1.setDecimalSettings(SGuiUtils.getLabelName(jlTaxableBase), SGuiConsts.GUI_TYPE_DEC_AMT, false);
+        moTaxTrans1.setDecimalSettings(SGuiUtils.getLabelName(jlTaxes), SGuiConsts.GUI_TYPE_DEC_AMT, false);
+        moTaxTrans2.setDecimalSettings(SGuiUtils.getLabelName(jlTaxes), SGuiConsts.GUI_TYPE_DEC_AMT, false);
+        moTaxableBaseTrans2.setDecimalSettings(SGuiUtils.getLabelName(jlTaxableBase), SGuiConsts.GUI_TYPE_DEC_AMT, false);
+        moTaxableBaseTrans3.setDecimalSettings(SGuiUtils.getLabelName(jlTaxableBase), SGuiConsts.GUI_TYPE_DEC_AMT, false);
+        moTaxTrans3.setDecimalSettings(SGuiUtils.getLabelName(jlTaxes), SGuiConsts.GUI_TYPE_DEC_AMT, false);
         
         moRetention1.setDecimalSettings(SGuiUtils.getLabelName(jlRetentions), SGuiConsts.GUI_TYPE_DEC_AMT, false);
         moRetention2.setDecimalSettings(SGuiUtils.getLabelName(jlRetentions), SGuiConsts.GUI_TYPE_DEC_AMT, false);
@@ -719,13 +727,13 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moFields.addField(moItem2);
         moFields.addField(moCurrencyId);
         
-        moFields.addField(moSubTotal16);
-        moFields.addField(moTaxableBaseIva16);
-        moFields.addField(moIva16);
-        moFields.addField(moIva0);
-        moFields.addField(moTaxableBaseIva0);
-        moFields.addField(moTaxableBaseIvaExcento);
-        moFields.addField(moExcento);
+        moFields.addField(moSubTotal);
+        moFields.addField(moTaxableBaseTrans1);
+        moFields.addField(moTaxTrans1);
+        moFields.addField(moTaxTrans2);
+        moFields.addField(moTaxableBaseTrans2);
+        moFields.addField(moTaxableBaseTrans3);
+        moFields.addField(moTaxTrans3);
         
         moFields.addField(moRetention1);
         moFields.addField(moRetention2);
@@ -748,13 +756,13 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moItem2.setEditable(false);
         moItem2.setEnabled(false);
         
-        moSubTotal16.setEditable(true);
-        moTaxableBaseIva16.setEditable(true);
-        moIva16.setEditable(true);
-        moIva0.setEditable(true);
-        moTaxableBaseIva0.setEditable(true);
-        moTaxableBaseIvaExcento.setEditable(true);
-        moExcento.setEditable(true);
+        moSubTotal.setEditable(true);
+        moTaxableBaseTrans1.setEditable(true);
+        moTaxTrans1.setEditable(true);
+        moTaxTrans2.setEditable(true);
+        moTaxableBaseTrans2.setEditable(true);
+        moTaxableBaseTrans3.setEditable(true);
+        moTaxTrans3.setEditable(true);
         
         moRetention1.setEditable(true);
         moRetention2.setEditable(true);
@@ -823,16 +831,120 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         mbIsBizPartnerRequired = false;
         mbIsItemRequired = false;
         
-        SFormUtilities.populateComboBox((SClientInterface) miClient, jcbAccIva16, SDataConstants.FINX_TAX_BAS_TAX);
-        moAccIva16.setFieldValue(null);
-        SFormUtilities.populateComboBox((SClientInterface) miClient, jcbAccIva0, SDataConstants.FINX_TAX_BAS_TAX);
-        moAccIva0.setFieldValue(null);
-        SFormUtilities.populateComboBox((SClientInterface) miClient, jcbAccExcento, SDataConstants.FINX_TAX_BAS_TAX);
-        moAccExcento.setFieldValue(null);
-        SFormUtilities.populateComboBox((SClientInterface) miClient, jcbAccRetention1, SDataConstants.FINX_TAX_BAS_TAX);
-        moAccRetention1.setFieldValue(null);
-        SFormUtilities.populateComboBox((SClientInterface) miClient, jcbAccRetention2, SDataConstants.FINX_TAX_BAS_TAX);
-        moAccRetention2.setFieldValue(null);
+        // Combos de impuestos: solo los impuestos de la configuración del servicio AVO
+        // (traslados: cfg-tax-trans-acc; retenciones: cfg-tax-ret-acc). Toman cualquier llave nueva que se agregue al JSON.
+        populateTaxCombos();
+    }
+
+    /**
+     * Llena los combos de impuestos solo con los impuestos configurados en el JSON del servicio AVO.
+     * Se guarda el catálogo completo para poder mostrar un impuesto que traiga el movimiento aunque ya no esté en la configuración.
+     */
+    private void populateTaxCombos() {
+        moTaxCatalog = new SWeekTaxCatalog(miClient.getSession().getStatement()); // tasas de los impuestos, para habilitar el traslado
+        ArrayList<int[]> transKeys = null;
+        ArrayList<int[]> retKeys = null;
+
+        try {
+            ObjectMapper mapper = new ObjectMapper();
+            JsonNode config = mapper.readTree(SCfgUtils.getParamValue(miClient.getSession().getStatement(), SDataConstantsSys.CFG_PARAM_SWAP_SERVICES_AVO_CONFIG));
+            transKeys = SWeekTaxCatalog.readConfiguredTaxKeys(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC);
+            retKeys = SWeekTaxCatalog.readConfiguredTaxKeys(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_RET_ACC);
+        }
+        catch (Exception e) {
+            // Sin configuración legible: se deja el catálogo completo para no bloquear la captura
+            SLibUtilities.printOutException(this, e);
+        }
+
+        boolean settingData = mbSettingData;
+        mbSettingData = true; // al rellenar los combos no se deben resetear los importes
+
+        try {
+            SFormUtilities.populateComboBox((SClientInterface) miClient, jcbTaxTrans1, SDataConstants.FINX_TAX_BAS_TAX);
+            maAllTaxItems = new ArrayList<>();
+            for (int i = 0; i < jcbTaxTrans1.getItemCount(); i++) {
+                maAllTaxItems.add(jcbTaxTrans1.getItemAt(i));
+            }
+
+            fillTaxCombo(jcbTaxTrans1, transKeys);
+            fillTaxCombo(jcbTaxTrans2, transKeys);
+            fillTaxCombo(jcbTaxTrans3, transKeys);
+            fillTaxCombo(jcbTaxRet1, retKeys);
+            fillTaxCombo(jcbTaxRet2, retKeys);
+
+            moFieldTaxTrans1.setFieldValue(null);
+            moFieldTaxTrans2.setFieldValue(null);
+            moFieldTaxTrans3.setFieldValue(null);
+            moFieldTaxRet1.setFieldValue(null);
+            moFieldTaxRet2.setFieldValue(null);
+        }
+        finally {
+            mbSettingData = settingData;
+        }
+    }
+
+    /**
+     * Llena un combo de impuestos con la opción "(Seleccionar…)" y los impuestos del catálogo cuyas llaves estén en allowedKeys.
+     * @param combo Combo a llenar.
+     * @param allowedKeys Llaves permitidas; si es null (configuración no legible), se deja el catálogo completo.
+     */
+    private void fillTaxCombo(final javax.swing.JComboBox<SFormComponentItem> combo, final ArrayList<int[]> allowedKeys) {
+        combo.removeAllItems();
+
+        for (int i = 0; i < maAllTaxItems.size(); i++) {
+            SFormComponentItem item = maAllTaxItems.get(i);
+
+            if (i == 0 || allowedKeys == null || containsTaxKey(allowedKeys, item.getPrimaryKey())) {
+                combo.addItem(item);
+            }
+        }
+    }
+
+    private static boolean containsTaxKey(final ArrayList<int[]> keys, final Object primaryKey) {
+        if (primaryKey instanceof int[]) {
+            for (int[] key : keys) {
+                if (java.util.Arrays.equals(key, (int[]) primaryKey)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Si el movimiento trae un impuesto que no está en el combo (p. ej., se quitó de la configuración),
+     * lo agrega desde el catálogo completo para no perderlo al guardar.
+     * @param combo Combo del impuesto.
+     * @param taxKey Llave del impuesto a mostrar; puede ser null.
+     */
+    private void ensureTaxOption(final javax.swing.JComboBox<SFormComponentItem> combo, final int[] taxKey) {
+        if (!isTaxKeyValid(taxKey) || maAllTaxItems == null) {
+            return;
+        }
+
+        ArrayList<int[]> keys = new ArrayList<>();
+        keys.add(taxKey);
+
+        for (int i = 1; i < combo.getItemCount(); i++) {
+            if (containsTaxKey(keys, combo.getItemAt(i).getPrimaryKey())) {
+                return; // ya está
+            }
+        }
+
+        for (int i = 1; i < maAllTaxItems.size(); i++) {
+            if (containsTaxKey(keys, maAllTaxItems.get(i).getPrimaryKey())) {
+                combo.addItem(maAllTaxItems.get(i));
+                return;
+            }
+        }
+    }
+
+    /**
+     * Muestra en el combo la llave del impuesto (o ninguna opción si es null), agregándola si no está en la configuración.
+     */
+    private void setTaxComboValue(final SFormField field, final javax.swing.JComboBox<SFormComponentItem> combo, final int[] taxKey) {
+        ensureTaxOption(combo, taxKey);
+        field.setFieldValue(taxKey);
     }
 
     /**
@@ -906,7 +1018,7 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
     }
 
     private static boolean isTaxKeyValid(final int[] taxKey) {
-        return taxKey != null && taxKey.length >= 2 && taxKey[0] != 0;
+        return SWeekTaxCatalog.isTaxKeyValid(taxKey);
     }
 
     @Override
@@ -919,16 +1031,16 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
             }
 
             // Impuesto seleccionado: su base gravable (o el importe de la retención) debe ser diferente de 0
-            validateTaxAmount(validation, moAccIva16, moTaxableBaseIva16, moAccIva16.getString(), "la base gravable");
-            validateTaxAmount(validation, moAccIva0, moTaxableBaseIva0, moAccIva0.getString(), "la base gravable");
-            validateTaxAmount(validation, moAccExcento, moTaxableBaseIvaExcento, moAccExcento.getString(), "la base gravable");
-            validateTaxAmount(validation, moAccRetention1, moRetention1, moAccRetention1.getString(), "el importe de la retención");
-            validateTaxAmount(validation, moAccRetention2, moRetention2, moAccRetention2.getString(), "el importe de la retención");
+            validateTaxAmount(validation, moFieldTaxTrans1, moTaxableBaseTrans1, moFieldTaxTrans1.getString(), "la base gravable");
+            validateTaxAmount(validation, moFieldTaxTrans2, moTaxableBaseTrans2, moFieldTaxTrans2.getString(), "la base gravable");
+            validateTaxAmount(validation, moFieldTaxTrans3, moTaxableBaseTrans3, moFieldTaxTrans3.getString(), "la base gravable");
+            validateTaxAmount(validation, moFieldTaxRet1, moRetention1, moFieldTaxRet1.getString(), "el importe de la retención");
+            validateTaxAmount(validation, moFieldTaxRet2, moRetention2, moFieldTaxRet2.getString(), "el importe de la retención");
 
             // Un mismo impuesto no puede seleccionarse en más de un combo
             validateTaxNotRepeated(validation,
-                    new SFormField[] { moAccIva16, moAccIva0, moAccExcento, moAccRetention1, moAccRetention2 },
-                    new javax.swing.JComboBox<?>[] { jcbAccIva16, jcbAccIva0, jcbAccExcento, jcbAccRetention1, jcbAccRetention2 });
+                    new SFormField[] { moFieldTaxTrans1, moFieldTaxTrans2, moFieldTaxTrans3, moFieldTaxRet1, moFieldTaxRet2 },
+                    new javax.swing.JComboBox<?>[] { jcbTaxTrans1, jcbTaxTrans2, jcbTaxTrans3, jcbTaxRet1, jcbTaxRet2 });
 
             // Compra-gasto: el ítem auxiliar es obligatorio
             if (validation.isValid() && jckIsPurchaseExpensive.isSelected()) {
@@ -992,22 +1104,22 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         jckIsPurchaseExpensive.addItemListener(this);
         jckIsInvoiced.addItemListener(this);
         
-        moSubTotal16.addActionListener(this);
-        moTaxableBaseIva16.addActionListener(this);
-        moIva16.addActionListener(this);
-        moIva0.addActionListener(this);
-        moTaxableBaseIva0.addActionListener(this);
-        moTaxableBaseIvaExcento.addActionListener(this);
-        moExcento.addActionListener(this);
+        moSubTotal.addActionListener(this);
+        moTaxableBaseTrans1.addActionListener(this);
+        moTaxTrans1.addActionListener(this);
+        moTaxTrans2.addActionListener(this);
+        moTaxableBaseTrans2.addActionListener(this);
+        moTaxableBaseTrans3.addActionListener(this);
+        moTaxTrans3.addActionListener(this);
         
         moRetention1.addActionListener(this);
         moRetention2.addActionListener(this);
 
-        jcbAccIva16.addItemListener(this);
-        jcbAccIva0.addItemListener(this);
-        jcbAccExcento.addItemListener(this);
-        jcbAccRetention1.addItemListener(this);
-        jcbAccRetention2.addItemListener(this);
+        jcbTaxTrans1.addItemListener(this);
+        jcbTaxTrans2.addItemListener(this);
+        jcbTaxTrans3.addItemListener(this);
+        jcbTaxRet1.addItemListener(this);
+        jcbTaxRet2.addItemListener(this);
     }
 
     @Override
@@ -1026,22 +1138,22 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         jckIsPurchaseExpensive.removeActionListener(this);
         jckIsInvoiced.removeActionListener(this);
         
-        moSubTotal16.removeActionListener(this);
-        moTaxableBaseIva16.removeActionListener(this);
-        moIva16.removeActionListener(this);
-        moIva0.removeActionListener(this);
-        moTaxableBaseIva0.removeActionListener(this);
-        moTaxableBaseIvaExcento.removeActionListener(this);
-        moExcento.removeActionListener(this);
+        moSubTotal.removeActionListener(this);
+        moTaxableBaseTrans1.removeActionListener(this);
+        moTaxTrans1.removeActionListener(this);
+        moTaxTrans2.removeActionListener(this);
+        moTaxableBaseTrans2.removeActionListener(this);
+        moTaxableBaseTrans3.removeActionListener(this);
+        moTaxTrans3.removeActionListener(this);
         
         moRetention1.removeActionListener(this);
         moRetention2.removeActionListener(this);
 
-        jcbAccIva16.removeItemListener(this);
-        jcbAccIva0.removeItemListener(this);
-        jcbAccExcento.removeItemListener(this);
-        jcbAccRetention1.removeItemListener(this);
-        jcbAccRetention2.removeItemListener(this);
+        jcbTaxTrans1.removeItemListener(this);
+        jcbTaxTrans2.removeItemListener(this);
+        jcbTaxTrans3.removeItemListener(this);
+        jcbTaxRet1.removeItemListener(this);
+        jcbTaxRet2.removeItemListener(this);
     }
     
     private void setData(SImportWeekMovProcurementFacility weekProcurementFacility) {
@@ -1058,13 +1170,13 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         moHaber.setValue(oWeekProcurementFacility.Haber);
         moUnitCost.setValue(oWeekProcurementFacility.Unit_cost);
         
-        moSubTotal16.setValue(oWeekProcurementFacility.subtotal16);
-        moTaxableBaseIva16.setValue(oWeekProcurementFacility.taxableBase16);
-        moIva16.setValue(oWeekProcurementFacility.impuesto16);
-        moIva0.setValue(oWeekProcurementFacility.impuesto0);
-        moTaxableBaseIva0.setValue(oWeekProcurementFacility.taxableBase0);
-        moTaxableBaseIvaExcento.setValue(oWeekProcurementFacility.taxableBaseExcento);
-        moExcento.setValue(oWeekProcurementFacility.impuestoExcento);
+        moSubTotal.setValue(oWeekProcurementFacility.subtotalTrans1);
+        moTaxableBaseTrans1.setValue(oWeekProcurementFacility.taxableBaseTrans1);
+        moTaxTrans1.setValue(oWeekProcurementFacility.taxTrans1);
+        moTaxTrans2.setValue(oWeekProcurementFacility.taxTrans2);
+        moTaxableBaseTrans2.setValue(oWeekProcurementFacility.taxableBaseTrans2);
+        moTaxableBaseTrans3.setValue(oWeekProcurementFacility.taxableBaseTrans3);
+        moTaxTrans3.setValue(oWeekProcurementFacility.taxTrans3);
         moRetention1.setValue(oWeekProcurementFacility.retention1);
         moRetention2.setValue(oWeekProcurementFacility.retention2);
                 
@@ -1090,52 +1202,62 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         jckIsInvoiced.setSelected(oWeekProcurementFacility.Is_invoiced);
         
         // Si el impuesto no trae importe (o no trae clave), el combo queda sin opción seleccionada
-        moAccIva16.setFieldValue(getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyIva16(), oWeekProcurementFacility.impuesto16, oWeekProcurementFacility.taxableBase16));
-        moAccIva0.setFieldValue(getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyIva0(), oWeekProcurementFacility.impuesto0, oWeekProcurementFacility.taxableBase0));
-        moAccExcento.setFieldValue(getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyExcento(), oWeekProcurementFacility.impuestoExcento, oWeekProcurementFacility.taxableBaseExcento));
-        moAccRetention1.setFieldValue(getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyRetention1(), oWeekProcurementFacility.retention1));
-        moAccRetention2.setFieldValue(getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyRetention2(), oWeekProcurementFacility.retention2));
+        setTaxComboValue(moFieldTaxTrans1, jcbTaxTrans1, getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyTrans1(), oWeekProcurementFacility.taxTrans1, oWeekProcurementFacility.taxableBaseTrans1));
+        setTaxComboValue(moFieldTaxTrans2, jcbTaxTrans2, getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyTrans2(), oWeekProcurementFacility.taxTrans2, oWeekProcurementFacility.taxableBaseTrans2));
+        setTaxComboValue(moFieldTaxTrans3, jcbTaxTrans3, getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyTrans3(), oWeekProcurementFacility.taxTrans3, oWeekProcurementFacility.taxableBaseTrans3));
+        setTaxComboValue(moFieldTaxRet1, jcbTaxRet1, getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyRetention1(), oWeekProcurementFacility.retention1));
+        setTaxComboValue(moFieldTaxRet2, jcbTaxRet2, getTaxKeyToShow(oWeekProcurementFacility.getTaxKeyRetention2(), oWeekProcurementFacility.retention2));
         
-        jcbAccIva16.setEnabled(oWeekProcurementFacility.Is_invoiced);
-        jcbAccIva0.setEnabled(oWeekProcurementFacility.Is_invoiced);
-        jcbAccExcento.setEnabled(oWeekProcurementFacility.Is_invoiced);
-        moTaxableBaseIva16.setEnabled(oWeekProcurementFacility.Is_invoiced);
-        moTaxableBaseIva0.setEnabled(oWeekProcurementFacility.Is_invoiced);
-        moTaxableBaseIvaExcento.setEnabled(oWeekProcurementFacility.Is_invoiced);
-        jcbAccRetention1.setEnabled(oWeekProcurementFacility.Is_invoiced);
-        jcbAccRetention2.setEnabled(oWeekProcurementFacility.Is_invoiced);
-        moSubTotal16.setEditable(oWeekProcurementFacility.Is_invoiced);
+        jcbTaxTrans1.setEnabled(oWeekProcurementFacility.Is_invoiced);
+        jcbTaxTrans2.setEnabled(oWeekProcurementFacility.Is_invoiced);
+        jcbTaxTrans3.setEnabled(oWeekProcurementFacility.Is_invoiced);
+        moTaxableBaseTrans1.setEnabled(oWeekProcurementFacility.Is_invoiced);
+        moTaxableBaseTrans2.setEnabled(oWeekProcurementFacility.Is_invoiced);
+        moTaxableBaseTrans3.setEnabled(oWeekProcurementFacility.Is_invoiced);
+        jcbTaxRet1.setEnabled(oWeekProcurementFacility.Is_invoiced);
+        jcbTaxRet2.setEnabled(oWeekProcurementFacility.Is_invoiced);
+        moSubTotal.setEditable(oWeekProcurementFacility.Is_invoiced);
 
         // Base gravable, traslado y retención: solo habilitados si su impuesto está seleccionado (sin borrar lo que trae el movimiento)
         updateTaxFieldsState();
         mbSettingData = false;
         
-        if (oWeekProcurementFacility.isIva16 || oWeekProcurementFacility.isIva0 || oWeekProcurementFacility.isIvaExcento || oWeekProcurementFacility.isRetention1 || oWeekProcurementFacility.isRetention2) {
+        if (oWeekProcurementFacility.isTrans1 || oWeekProcurementFacility.isTrans2 || oWeekProcurementFacility.isTrans3 || oWeekProcurementFacility.isRetention1 || oWeekProcurementFacility.isRetention2) {
             jbSave.setEnabled(false);
         }
     }
 
     /**
      * Habilita la base gravable, el traslado y la retención de cada impuesto solo si su combo tiene una opción seleccionada.
-     * El traslado de IVA 0% y de IVA exento siempre está deshabilitado. No cambia los valores.
+     * El traslado solo se habilita si el impuesto seleccionado tiene tasa mayor a 0; con tasa 0 (p. ej., tasa 0% o exento)
+     * queda deshabilitado y en 0. No cambia los demás valores.
      */
     private void updateTaxFieldsState() {
-        boolean iva16 = isTaxSelected(jcbAccIva16, moAccIva16);
-        boolean iva0 = isTaxSelected(jcbAccIva0, moAccIva0);
-        boolean excento = isTaxSelected(jcbAccExcento, moAccExcento);
-        boolean retention1 = isTaxSelected(jcbAccRetention1, moAccRetention1);
-        boolean retention2 = isTaxSelected(jcbAccRetention2, moAccRetention2);
+        updateTransferredTaxFieldsState(jcbTaxTrans1, moFieldTaxTrans1, moTaxableBaseTrans1, moTaxTrans1);
+        updateTransferredTaxFieldsState(jcbTaxTrans2, moFieldTaxTrans2, moTaxableBaseTrans2, moTaxTrans2);
+        updateTransferredTaxFieldsState(jcbTaxTrans3, moFieldTaxTrans3, moTaxableBaseTrans3, moTaxTrans3);
+        setTaxAmountFieldEnabled(moRetention1, isTaxSelected(jcbTaxRet1, moFieldTaxRet1));
+        setTaxAmountFieldEnabled(moRetention2, isTaxSelected(jcbTaxRet2, moFieldTaxRet2));
+    }
 
-        setTaxAmountFieldEnabled(moTaxableBaseIva16, iva16);
-        setTaxAmountFieldEnabled(moIva16, iva16);
-        setTaxAmountFieldEnabled(moTaxableBaseIva0, iva0);
-        setTaxAmountFieldEnabled(moTaxableBaseIvaExcento, excento);
-        setTaxAmountFieldEnabled(moRetention1, retention1);
-        setTaxAmountFieldEnabled(moRetention2, retention2);
+    /**
+     * Habilita la base gravable y el traslado de un impuesto trasladado según el impuesto seleccionado y su tasa.
+     * @param combo Combo del impuesto.
+     * @param keyField Campo del combo.
+     * @param taxableBaseField Base gravable.
+     * @param amountField Importe del traslado.
+     */
+    private void updateTransferredTaxFieldsState(final javax.swing.JComboBox<SFormComponentItem> combo, final SFormField keyField,
+            final sa.lib.gui.bean.SBeanFieldDecimal taxableBaseField, final sa.lib.gui.bean.SBeanFieldDecimal amountField) {
+        boolean selected = isTaxSelected(combo, keyField);
+        boolean zeroRate = selected && moTaxCatalog != null && moTaxCatalog.isZeroRate(keyField.getKeyAsIntArray());
 
-        // Traslado de IVA 0% y de IVA exento: siempre deshabilitados
-        setTaxAmountFieldEnabled(moIva0, false);
-        setTaxAmountFieldEnabled(moExcento, false);
+        setTaxAmountFieldEnabled(taxableBaseField, selected);
+        setTaxAmountFieldEnabled(amountField, selected && !zeroRate);
+
+        if (zeroRate && amountField.getValue() != null && amountField.getValue() != 0d) {
+            amountField.setValue(0d); // impuesto sin tasa: no tiene importe de traslado
+        }
     }
 
     /**
@@ -1143,22 +1265,22 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
      * @param combo Combo del impuesto que cambió.
      */
     private void resetTaxAmountsIfUnselected(final javax.swing.JComboBox<?> combo) {
-        if (combo == jcbAccIva16 && !isTaxKeyValid(moAccIva16.getKeyAsIntArray())) {
-            moTaxableBaseIva16.setValue(0d);
-            moIva16.setValue(0d);
+        if (combo == jcbTaxTrans1 && !isTaxKeyValid(moFieldTaxTrans1.getKeyAsIntArray())) {
+            moTaxableBaseTrans1.setValue(0d);
+            moTaxTrans1.setValue(0d);
         }
-        else if (combo == jcbAccIva0 && !isTaxKeyValid(moAccIva0.getKeyAsIntArray())) {
-            moTaxableBaseIva0.setValue(0d);
-            moIva0.setValue(0d);
+        else if (combo == jcbTaxTrans2 && !isTaxKeyValid(moFieldTaxTrans2.getKeyAsIntArray())) {
+            moTaxableBaseTrans2.setValue(0d);
+            moTaxTrans2.setValue(0d);
         }
-        else if (combo == jcbAccExcento && !isTaxKeyValid(moAccExcento.getKeyAsIntArray())) {
-            moTaxableBaseIvaExcento.setValue(0d);
-            moExcento.setValue(0d);
+        else if (combo == jcbTaxTrans3 && !isTaxKeyValid(moFieldTaxTrans3.getKeyAsIntArray())) {
+            moTaxableBaseTrans3.setValue(0d);
+            moTaxTrans3.setValue(0d);
         }
-        else if (combo == jcbAccRetention1 && !isTaxKeyValid(moAccRetention1.getKeyAsIntArray())) {
+        else if (combo == jcbTaxRet1 && !isTaxKeyValid(moFieldTaxRet1.getKeyAsIntArray())) {
             moRetention1.setValue(0d);
         }
-        else if (combo == jcbAccRetention2 && !isTaxKeyValid(moAccRetention2.getKeyAsIntArray())) {
+        else if (combo == jcbTaxRet2 && !isTaxKeyValid(moFieldTaxRet2.getKeyAsIntArray())) {
             moRetention2.setValue(0d);
         }
     }
@@ -1231,23 +1353,23 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
         
         weekProcurementFacility.setItemAuxPurchaseExpense(moItem2.getValue()[0], itemAuxPurCode, itemAuxPurName);
         
-        weekProcurementFacility.setSubtotal16(moSubTotal16.getValue());
-        weekProcurementFacility.setImpuesto16(moIva16.getValue());
-        weekProcurementFacility.setImpuesto0(moIva0.getValue());
-        weekProcurementFacility.setImpuestoExcento(moExcento.getValue());
-        weekProcurementFacility.setTaxableBase16(moTaxableBaseIva16.getValue());
-        weekProcurementFacility.setTaxableBase0(moTaxableBaseIva0.getValue());
-        weekProcurementFacility.setTaxableBaseExcento(moTaxableBaseIvaExcento.getValue());
+        weekProcurementFacility.setSubtotalTrans1(moSubTotal.getValue());
+        weekProcurementFacility.setTaxTrans1(moTaxTrans1.getValue());
+        weekProcurementFacility.setTaxTrans2(moTaxTrans2.getValue());
+        weekProcurementFacility.setTaxTrans3(moTaxTrans3.getValue());
+        weekProcurementFacility.setTaxableBaseTrans1(moTaxableBaseTrans1.getValue());
+        weekProcurementFacility.setTaxableBaseTrans2(moTaxableBaseTrans2.getValue());
+        weekProcurementFacility.setTaxableBaseTrans3(moTaxableBaseTrans3.getValue());
         
         weekProcurementFacility.setRetention1(moRetention1.getValue());
         weekProcurementFacility.setRetention2(moRetention2.getValue());
         
         // Sin opción seleccionada se guarda la clave vacía (no [0, 0])
-        weekProcurementFacility.setTaxKeyIva16(getSelectedTaxKey(moAccIva16));
-        weekProcurementFacility.setTaxKeyIva0(getSelectedTaxKey(moAccIva0));
-        weekProcurementFacility.setTaxKeyExcento(getSelectedTaxKey(moAccExcento));
-        weekProcurementFacility.setTaxKeyRetention1(getSelectedTaxKey(moAccRetention1));
-        weekProcurementFacility.setTaxKeyRetention2(getSelectedTaxKey(moAccRetention2));
+        weekProcurementFacility.setTaxKeyTrans1(getSelectedTaxKey(moFieldTaxTrans1));
+        weekProcurementFacility.setTaxKeyTrans2(getSelectedTaxKey(moFieldTaxTrans2));
+        weekProcurementFacility.setTaxKeyTrans3(getSelectedTaxKey(moFieldTaxTrans3));
+        weekProcurementFacility.setTaxKeyRetention1(getSelectedTaxKey(moFieldTaxRet1));
+        weekProcurementFacility.setTaxKeyRetention2(getSelectedTaxKey(moFieldTaxRet2));
         
         return weekProcurementFacility;
     }
@@ -1324,8 +1446,8 @@ public class SFormEditWeekProcurementFacility extends SBeanFormDialog implements
                 onMoItemChanged();
             }
         }
-        else if (e.getSource() == jcbAccIva16 || e.getSource() == jcbAccIva0 || e.getSource() == jcbAccExcento
-                || e.getSource() == jcbAccRetention1 || e.getSource() == jcbAccRetention2) {
+        else if (e.getSource() == jcbTaxTrans1 || e.getSource() == jcbTaxTrans2 || e.getSource() == jcbTaxTrans3
+                || e.getSource() == jcbTaxRet1 || e.getSource() == jcbTaxRet2) {
             // Al quitar la selección de un impuesto se ponen en 0 solo los importes de ese impuesto
             if (e.getStateChange() == ItemEvent.SELECTED) {
                 if (!mbSettingData) {

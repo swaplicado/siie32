@@ -51,7 +51,6 @@ import java.sql.Statement;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Date;
@@ -132,8 +131,8 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
     List<SDataFacilityRec> arrDataFacilityRec;
     private java.util.HashMap<java.lang.String, sa.lib.srv.SLock> moRecordSLocksMap;
     
-    public int[] TaxKeyIva16;
-    public int[] TaxKeyIva0;
+    /** Nombre y tasa de los impuestos seleccionados en los movimientos (traslados y retenciones). */
+    private SWeekTaxCatalog moTaxCatalog;
 
     protected boolean showMessageGetWeeks;
     
@@ -250,6 +249,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         jpProcessingN19 = new javax.swing.JPanel();
         jpProcessingN20 = new javax.swing.JPanel();
 
+        setPreferredSize(new java.awt.Dimension(1024, 620));
         addWindowListener(new java.awt.event.WindowAdapter() {
             public void windowActivated(java.awt.event.WindowEvent evt) {
                 formWindowActivated(evt);
@@ -777,9 +777,8 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             msSyncUrlGetMovements = syncHost + SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_BATCH_MOVEMENTS, SSwapConsts.CFG_ATT_URL);
             msSyncUrlPostToggleAccounting = syncHost + SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_AVO_SRV_TOGGLE_ACCOUNTING, SSwapConsts.CFG_ATT_URL);
             
-            TaxKeyIva16 = readTaxKey(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "1");
-            TaxKeyIva0 = readTaxKey(config, SSwapConsts.CFG_OBJ_AVO_SRV_CFG_TAX_TRANS_ACC, "2");
-            
+            moTaxCatalog = new SWeekTaxCatalog(miClient.getSession().getStatement());
+
             // Las cuentas contables de los impuestos se obtienen en generateTax con SFinAccountUtilities.obtainTaxAccountId
         }
         catch (Exception e) {
@@ -880,25 +879,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         }
 
         return accounts;
-    }
-
-    /**
-     * Lee de la configuración la llave de un impuesto ([basico, tasa]).
-     * Si la configuración no la tiene completa, regresa un arreglo vacío en lugar de fallar (antes: IndexOutOfBoundsException: Index: 0, Size: 0).
-     * @param config Configuración JSON de los servicios AVO.
-     * @param parentKey Nodo de la configuración.
-     * @param elementKey Elemento dentro del nodo.
-     * @return Llave del impuesto, o arreglo vacío si no está configurada.
-     */
-    private static int[] readTaxKey(final JsonNode config, final String parentKey, final String elementKey) {
-        ArrayList<String> values = SAuthJsonUtils.getValueOfElementAsTextArray(config, parentKey, elementKey);
-
-        if (values.size() < 2) {
-            System.err.println("[SDialogImportProcurementFacility] La configuración '" + parentKey + "' no tiene la llave de impuesto '" + elementKey + "' completa: " + values);
-            return new int[] { };
-        }
-
-        return new int[] { Integer.parseInt(values.get(0).trim()), Integer.parseInt(values.get(1).trim()) };
     }
 
     private void handleShowException(final Exception e) {
@@ -1483,6 +1463,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         removeAllListeners();
 
         moTaxAccounts.clear();
+        moTaxCatalog = null; // se vuelve a leer el catálogo de impuestos (nombres y tasas)
         moTaxAccountFailures.clear();
         moTaxAccountErrors.clear();
 
@@ -2041,6 +2022,28 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
      */
     public ArrayList<SImportWeekMovProcurementFacility> buildGeneratedMovements(final SImportedBatchWeekMovProcurementFacility batch, final List<SImportWeekMovProcurementFacility> baseMovements,
             final Map<String, SImportWeekMovProcurementFacility> pendingEdits) {
+        return buildMovements(batch, baseMovements, pendingEdits, false);
+    }
+
+    /**
+     * Arma la vista previa completa de una semana: cada movimiento del portal seguido de sus renglones de impuestos
+     * (IVA y retenciones), y al final las contrapartidas. Las ediciones manuales se aplican igual que en buildGeneratedMovements.
+     * @param batch Encabezado de la semana (ver requestBatchHeader).
+     * @param baseMovements Movimientos de la semana que vienen del portal.
+     * @param pendingEdits Ediciones aún no guardadas (del diálogo de la semana); prevalecen sobre las ya guardadas. Puede ser null.
+     * @return movimiento 1, impuestos del movimiento 1, movimiento 2, impuestos del movimiento 2, ..., contrapartidas.
+     */
+    public ArrayList<SImportWeekMovProcurementFacility> buildPreviewMovements(final SImportedBatchWeekMovProcurementFacility batch, final List<SImportWeekMovProcurementFacility> baseMovements,
+            final Map<String, SImportWeekMovProcurementFacility> pendingEdits) {
+        return buildMovements(batch, baseMovements, pendingEdits, true);
+    }
+
+    /**
+     * Genera los renglones de impuestos y contrapartidas de una semana, con las ediciones manuales aplicadas.
+     * @param includeBaseMovements Si es true, cada movimiento del portal se incluye en el resultado seguido de sus impuestos.
+     */
+    private ArrayList<SImportWeekMovProcurementFacility> buildMovements(final SImportedBatchWeekMovProcurementFacility batch, final List<SImportWeekMovProcurementFacility> baseMovements,
+            final Map<String, SImportWeekMovProcurementFacility> pendingEdits, final boolean includeBaseMovements) {
         String weekKey = getWeekKey(batch.getMnFacilitySeasonWeekId(), batch.getMnAccountingTypeId());
         LinkedHashMap<String, SImportWeekMovProcurementFacility> edits = new LinkedHashMap<>();
 
@@ -2053,11 +2056,23 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
 
         Set<String> usedEditKeys = new HashSet<>();
         ArrayList<SImportWeekMovProcurementFacility> taxes = new ArrayList<>();
+        ArrayList<SImportWeekMovProcurementFacility> result = new ArrayList<>();
 
         for (SImportWeekMovProcurementFacility base : baseMovements) {
-            taxes.addAll(applyGeneratedEdits(edits, generateTax(base), usedEditKeys));
+            ArrayList<SImportWeekMovProcurementFacility> baseTaxes = applyGeneratedEdits(edits, generateTax(base), usedEditKeys);
+            taxes.addAll(baseTaxes);
+
+            // Cada movimiento seguido de sus impuestos (IVA y retenciones)
+            if (includeBaseMovements) {
+                result.add(base);
+            }
+            result.addAll(baseTaxes);
         }
-        taxes.addAll(getUnusedGeneratedEdits(edits, SImportWeekMovProcurementFacility.GENERATED_TAX, usedEditKeys));
+
+        // Ediciones de impuestos que ya no corresponden a ningún movimiento recalculado: al final de los impuestos
+        ArrayList<SImportWeekMovProcurementFacility> unusedTaxes = getUnusedGeneratedEdits(edits, SImportWeekMovProcurementFacility.GENERATED_TAX, usedEditKeys);
+        taxes.addAll(unusedTaxes);
+        result.addAll(unusedTaxes);
 
         ArrayList<SImportWeekMovProcurementFacility> allMovements = new ArrayList<>(baseMovements);
         allMovements.addAll(taxes);
@@ -2065,7 +2080,6 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         ArrayList<SImportWeekMovProcurementFacility> counterparts = applyGeneratedEdits(edits, generateCounterpart(batch, allMovements), usedEditKeys);
         counterparts.addAll(getUnusedGeneratedEdits(edits, SImportWeekMovProcurementFacility.GENERATED_COUNTERPART, usedEditKeys));
 
-        ArrayList<SImportWeekMovProcurementFacility> result = new ArrayList<>(taxes);
         result.addAll(counterparts);
 
         return result;
@@ -2218,18 +2232,18 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 // Los renglones de impuestos son efectivamente pagados (IsTaxCash): así el tipo de movimiento de sistema
                 // es FINS_TP_SYS_MOV_TAX_DBT / TAX_CDT y no TAX_DBT_PEND / TAX_CDT_PEND.
                 // Los renglones de IVA y retenciones no llevan RFC ocasional
-                if (otWeekProcurementFacility.getIsIva16()) {
-                    moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyIva16();
+                if (otWeekProcurementFacility.getIsTrans1()) {
+                    moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyTrans1();
                     moFinRecordEntry.IsTaxCash = true;
                     moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
                 }
-                if (otWeekProcurementFacility.getIsIva0()) {
-                    moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyIva0();
+                if (otWeekProcurementFacility.getIsTrans2()) {
+                    moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyTrans2();
                     moFinRecordEntry.IsTaxCash = true;
                     moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
                 }
-                if (otWeekProcurementFacility.getIsIvaExcento()) {
-                    moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyExcento();
+                if (otWeekProcurementFacility.getIsTrans3()) {
+                    moFinRecordEntry.TaxKey = otWeekProcurementFacility.getTaxKeyTrans3();
                     moFinRecordEntry.IsTaxCash = true;
                     moFinRecordEntry.OccasionalFiscalId = otWeekProcurementFacility.getOccasionalFiscalId();
                 }
@@ -2881,9 +2895,9 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         // Valores vacíos para que el renglón se pueda mostrar y editar como un movimiento normal
         counterpart.setItem(0, "", "");
         counterpart.setItemAuxPurchaseExpense(0, "", "");
-        counterpart.setTaxKeyIva16(new int[] {});
-        counterpart.setTaxKeyIva0(new int[] {});
-        counterpart.setTaxKeyExcento(new int[] {});
+        counterpart.setTaxKeyTrans1(new int[] {});
+        counterpart.setTaxKeyTrans2(new int[] {});
+        counterpart.setTaxKeyTrans3(new int[] {});
         counterpart.setTaxKeyRetention1(new int[] {});
         counterpart.setTaxKeyRetention2(new int[] {});
 
@@ -2982,157 +2996,123 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         }
     }
     
+    /**
+     * Genera los renglones de impuestos (traslados 1, 2 y 3; retenciones 1 y 2) de un movimiento.
+     * No depende de qué impuesto esté en cada posición: el concepto y la cuenta salen del impuesto seleccionado,
+     * y si su tasa es 0 (p. ej., tasa 0% o exento) el renglón lleva la base gravable.
+     * @param oWeekMovProcurementFacility Movimiento base.
+     * @return Renglones de impuestos del movimiento.
+     */
     public ArrayList<SImportWeekMovProcurementFacility> generateTax(SImportWeekMovProcurementFacility oWeekMovProcurementFacility) {
         ArrayList<SImportWeekMovProcurementFacility> maTaxes = new ArrayList<>();
-        
-        if (oWeekMovProcurementFacility.getImpuesto16() > 0 || oWeekMovProcurementFacility.getTaxableBase16() > 0) {
-            SImportWeekMovProcurementFacility oMov = new SImportWeekMovProcurementFacility(oWeekMovProcurementFacility);
-            
-            oMov.setDebe(oMov.getImpuesto16());
-            if (oMov.getImpuesto16() == 0) {
-                oMov.setDebe(oMov.getTaxableBase16());
-            }
-            
-            if (Arrays.equals(oMov.getTaxKeyIva16(), TaxKeyIva0)) {
-                oMov.setDebe(oMov.getTaxableBase16());
-            }
-            
-            oMov.setConcept(composeTaxConcept("IVA PAGADO 16%", oWeekMovProcurementFacility.getConcept()));
+        SImportWeekMovProcurementFacility base = oWeekMovProcurementFacility;
 
-            setTaxAccount(oMov, oMov.getTaxKeyIva16(), "IVA 16%");
-
-            oMov.setItem(0, "", "");
-            oMov.setItemAuxPurchaseExpense(0, "", "");
-            oMov.setCost_center(0, "", "");
-            oMov.setDataCostCenter(null);
-            oMov.setReference("");
-            oMov.setRetention1(0);
-            oMov.setRetention2(0);
-            oMov.setIsIva16(true);
-            oMov.setIsIva0(false);
-            oMov.setIsIvaExcento(false);
-            oMov.setIsRetention1(false);
-            oMov.setIsRetention2(false);
-            maTaxes.add(oMov);
-        }
-        
-        if (oWeekMovProcurementFacility.getTaxableBase0() > 0 || oWeekMovProcurementFacility.getImpuesto0()> 0) {
-            SImportWeekMovProcurementFacility oMov = new SImportWeekMovProcurementFacility(oWeekMovProcurementFacility);
-            
-            oMov.setDebe(oMov.getImpuesto0());
-            
-            if (oMov.getImpuesto0() == 0) {
-                oMov.setDebe(oMov.getTaxableBase0());
-            }
-            
-            if (Arrays.equals(oMov.getTaxKeyIva0(), TaxKeyIva0)) {
-                oMov.setDebe(oMov.getTaxableBase0());
-            }
-            
-            oMov.setConcept(composeTaxConcept("IVA TASA 0%", oWeekMovProcurementFacility.getConcept()));
-
-            setTaxAccount(oMov, oMov.getTaxKeyIva0(), "IVA 0%");
-
-            oMov.setItem(0, "", "");
-            oMov.setItemAuxPurchaseExpense(0, "", "");
-            oMov.setCost_center(0, "", "");
-            oMov.setReference("");
-            oMov.setDataCostCenter(null);
-            oMov.setRetention1(0);
-            oMov.setRetention2(0);
-            oMov.setIsIva0(true);
-            oMov.setIsIva16(false);
-            oMov.setIsIvaExcento(false);
-            oMov.setIsRetention1(false);
-            oMov.setIsRetention2(false);
-            maTaxes.add(oMov);
-        }
-        
-        if (oWeekMovProcurementFacility.getImpuestoExcento() > 0 || oWeekMovProcurementFacility.getTaxableBaseExcento() > 0) {
-            SImportWeekMovProcurementFacility oMov = new SImportWeekMovProcurementFacility(oWeekMovProcurementFacility);
-            oMov.setDebe(oMov.getImpuestoExcento());
-            
-            if (oMov.getImpuestoExcento()== 0) {
-                oMov.setDebe(oMov.getTaxableBaseExcento());
-            }
-            
-            if (Arrays.equals(oMov.getTaxKeyExcento(), TaxKeyIva0)) {
-                oMov.setDebe(oMov.getTaxableBaseExcento());
-            }
-            
-            oMov.setConcept(composeTaxConcept("IVA EXENTO", oWeekMovProcurementFacility.getConcept()));
-
-            setTaxAccount(oMov, oMov.getTaxKeyExcento(), "IVA exento");
-
-            oMov.setItem(0, "", "");
-            oMov.setItemAuxPurchaseExpense(0, "", "");
-            oMov.setCost_center(0, "", "");
-            oMov.setReference("");
-            oMov.setDataCostCenter(null);
-            oMov.setRetention1(0);
-            oMov.setRetention2(0);
-            oMov.setIsIvaExcento(true);
-            oMov.setIsIva16(false);
-            oMov.setIsIva0(false);
-            oMov.setIsRetention1(false);
-            oMov.setIsRetention2(false);
-            maTaxes.add(oMov);
-        }
-        
-        if (oWeekMovProcurementFacility.getRetention1() > 0) {
-            SImportWeekMovProcurementFacility oMov = new SImportWeekMovProcurementFacility(oWeekMovProcurementFacility);
-            oMov.setDebe(0);
-            oMov.setHaber(oMov.getRetention1());
-            oMov.setConcept(composeTaxConcept("RET. ISR ADMINISTRACIÓN", oWeekMovProcurementFacility.getConcept()));
-            setTaxAccount(oMov, oMov.getTaxKeyRetention1(), "retención ISR");
-            oMov.setItem(0, "", "");
-            oMov.setItemAuxPurchaseExpense(0, "", "");
-            oMov.setCost_center(0, "", "");
-            oMov.setReference("");
-            oMov.setDataCostCenter(null);
-            oMov.setRetention1(0);
-            oMov.setIsIvaExcento(false);
-            oMov.setIsIva16(false);
-            oMov.setIsIva0(false);
-            oMov.setIsRetention1(true);
-            oMov.setIsRetention2(false);
-            maTaxes.add(oMov);
-        }
-        
-        if (oWeekMovProcurementFacility.getRetention2() > 0) {
-            SImportWeekMovProcurementFacility oMov = new SImportWeekMovProcurementFacility(oWeekMovProcurementFacility);
-            oMov.setDebe(0);
-            oMov.setHaber(oMov.getRetention2());
-            oMov.setConcept(composeTaxConcept("RETENCIÓN", oWeekMovProcurementFacility.getConcept()));
-            oMov.setItem(0, "", "");
-            oMov.setItemAuxPurchaseExpense(0, "", "");
-            oMov.setCost_center(0, "", "");
-            oMov.setReference("");
-            oMov.setDataCostCenter(null);
-            oMov.setRetention1(0);
-            oMov.setRetention2(0);
-            setTaxAccount(oMov, oMov.getTaxKeyRetention2(), "retención");
-            oMov.setIsIvaExcento(false);
-            oMov.setIsIva16(false);
-            oMov.setIsIva0(false);
-            oMov.setIsRetention1(false);
-            oMov.setIsRetention2(true);
-            maTaxes.add(oMov);
-        }
-
-        // Marcar como renglones generados, con una clave estable (tipo de impuesto + movimiento base) para conservar sus ediciones
-        for (SImportWeekMovProcurementFacility tax : maTaxes) {
-            String kind = tax.getIsIva16() ? "IVA16" : tax.getIsIva0() ? "IVA0" : tax.getIsIvaExcento() ? "IVAEXC" : tax.getIsRetention1() ? "RET1" : "RET2";
-            tax.mnGeneratedType = SImportWeekMovProcurementFacility.GENERATED_TAX;
-            tax.msGeneratedKey = kind + "_" + oWeekMovProcurementFacility.Id;
-        }
+        addTransferredTax(maTaxes, base, 1, base.getTaxKeyTrans1(), base.getTaxTrans1(), base.getTaxableBaseTrans1());
+        addTransferredTax(maTaxes, base, 2, base.getTaxKeyTrans2(), base.getTaxTrans2(), base.getTaxableBaseTrans2());
+        addTransferredTax(maTaxes, base, 3, base.getTaxKeyTrans3(), base.getTaxTrans3(), base.getTaxableBaseTrans3());
+        addRetainedTax(maTaxes, base, 1, base.getTaxKeyRetention1(), base.getRetention1());
+        addRetainedTax(maTaxes, base, 2, base.getTaxKeyRetention2(), base.getRetention2());
 
         return maTaxes;
     }
 
     /**
+     * Agrega el renglón de un impuesto trasladado, si tiene impuesto o base gravable.
+     * @param taxes Renglones generados.
+     * @param base Movimiento base.
+     * @param slot Posición del traslado (1, 2 o 3).
+     * @param taxKey Llave del impuesto seleccionado.
+     * @param tax Importe del traslado.
+     * @param taxableBase Base gravable.
+     */
+    private void addTransferredTax(final ArrayList<SImportWeekMovProcurementFacility> taxes, final SImportWeekMovProcurementFacility base,
+            final int slot, final int[] taxKey, final double tax, final double taxableBase) {
+        if (tax <= 0 && taxableBase <= 0) {
+            return;
+        }
+
+        SImportWeekMovProcurementFacility oMov = new SImportWeekMovProcurementFacility(base);
+        String taxName = getTaxCatalog().getTaxName(taxKey, "Traslado " + slot);
+
+        // Impuesto con tasa 0 (o sin importe de traslado): el renglón lleva la base gravable
+        oMov.setDebe(getTaxCatalog().isZeroRate(taxKey) || tax == 0 ? taxableBase : tax);
+        oMov.setConcept(composeTaxConcept(taxName.toUpperCase(), base.getConcept()));
+        setTaxAccount(oMov, taxKey, taxName);
+        clearTaxRow(oMov);
+        oMov.setRetention1(0);
+        oMov.setRetention2(0);
+        oMov.setIsTrans1(slot == 1);
+        oMov.setIsTrans2(slot == 2);
+        oMov.setIsTrans3(slot == 3);
+        oMov.setIsRetention1(false);
+        oMov.setIsRetention2(false);
+        markGeneratedTax(oMov, "TRANS" + slot, base);
+        taxes.add(oMov);
+    }
+
+    /**
+     * Agrega el renglón de un impuesto retenido, si tiene importe.
+     * El renglón conserva el importe de su retención (se muestra en su campo de la forma de edición) y la otra retención en 0.
+     * @param taxes Renglones generados.
+     * @param base Movimiento base.
+     * @param slot Posición de la retención (1 o 2).
+     * @param taxKey Llave del impuesto seleccionado.
+     * @param amount Importe retenido.
+     */
+    private void addRetainedTax(final ArrayList<SImportWeekMovProcurementFacility> taxes, final SImportWeekMovProcurementFacility base,
+            final int slot, final int[] taxKey, final double amount) {
+        if (amount <= 0) {
+            return;
+        }
+
+        SImportWeekMovProcurementFacility oMov = new SImportWeekMovProcurementFacility(base);
+        String taxName = getTaxCatalog().getTaxName(taxKey, "Retención " + slot);
+
+        oMov.setDebe(0);
+        oMov.setHaber(amount);
+        oMov.setConcept(composeTaxConcept(taxName.toUpperCase(), base.getConcept()));
+        setTaxAccount(oMov, taxKey, taxName);
+        clearTaxRow(oMov);
+        oMov.setRetention1(slot == 1 ? amount : 0);
+        oMov.setRetention2(slot == 2 ? amount : 0);
+        oMov.setIsTrans1(false);
+        oMov.setIsTrans2(false);
+        oMov.setIsTrans3(false);
+        oMov.setIsRetention1(slot == 1);
+        oMov.setIsRetention2(slot == 2);
+        markGeneratedTax(oMov, "RET" + slot, base);
+        taxes.add(oMov);
+    }
+
+    /**
+     * Quita del renglón de impuesto los datos que solo aplican al movimiento base.
+     */
+    private static void clearTaxRow(final SImportWeekMovProcurementFacility oMov) {
+        oMov.setItem(0, "", "");
+        oMov.setItemAuxPurchaseExpense(0, "", "");
+        oMov.setCost_center(0, "", "");
+        oMov.setDataCostCenter(null);
+        oMov.setReference("");
+    }
+
+    /**
+     * Marca el renglón como impuesto generado, con una clave estable (posición del impuesto + movimiento base) para conservar sus ediciones.
+     */
+    private static void markGeneratedTax(final SImportWeekMovProcurementFacility oMov, final String kind, final SImportWeekMovProcurementFacility base) {
+        oMov.mnGeneratedType = SImportWeekMovProcurementFacility.GENERATED_TAX;
+        oMov.msGeneratedKey = kind + "_" + base.Id;
+    }
+
+    private SWeekTaxCatalog getTaxCatalog() {
+        if (moTaxCatalog == null) {
+            moTaxCatalog = new SWeekTaxCatalog(miClient.getSession().getStatement());
+        }
+        return moTaxCatalog;
+    }
+
+    /**
      * Concepto de un renglón de impuesto: etiqueta del impuesto + concepto del movimiento del que procede.
-     * Ejemplo: "IVA TASA 0% - COMPRA DE AGUACATE".
+     * Ejemplo: "IVA 0% - COMPRA DE AGUACATE".
      * @param taxLabel Etiqueta del impuesto.
      * @param baseConcept Concepto del movimiento base.
      * @return
