@@ -363,24 +363,24 @@ public abstract class SExportDataUtils {
                     SExportDataDps oDpsExport = new SExportDataDps();
 
                     oDpsExport.company = companyId;
-                    oDpsExport.id_year = resultSet.getInt("d.id_year");
-                    oDpsExport.id_doc = resultSet.getInt("d.id_doc");
+                    oDpsExport.idYear = resultSet.getInt("d.id_year");
+                    oDpsExport.idDoc = resultSet.getInt("d.id_doc");
 
                     // PDF de la OC:
                     SDbComSyncLogEntry oLogEty = SExportDpsFileUtils.getLastSynchronization(
-                            session, SSyncType.PUR_ORDER_FILE, oDpsExport.id_year + "_" + oDpsExport.id_doc, database);
+                            session, SSyncType.PUR_ORDER_FILE, oDpsExport.idYear + "_" + oDpsExport.idDoc, database);
                     if (oLogEty != null) {
                         SFileData oFd = null;
                         // comparacion de last update para actualizar el archivo
                         if (forceUploadByDate || oLogEty.getTsSync().before(resultSet.getTimestamp("_last_upd"))) {
-                            oFd = new SFileData(oDpsExport.id_year, oDpsExport.id_doc, database, resultSet.getTimestamp("_last_upd"));
+                            oFd = new SFileData(oDpsExport.idYear, oDpsExport.idDoc, database, resultSet.getTimestamp("_last_upd"));
                             oLogEty = SDpsGoogleCloudUtils.processSingleRecord(session, oFd, null, true, database);
                             lLogFiles.add(oLogEty);
                         }
                         else {
                             oFd = mapper.readValue(oLogEty.getResponseBody(), SFileData.class);
                             if (!CloudStorageManager.storagedFileExists(oFd.getFileName())) {
-                                oFd = new SFileData(oDpsExport.id_year, oDpsExport.id_doc, database, resultSet.getTimestamp("_last_upd"));
+                                oFd = new SFileData(oDpsExport.idYear, oDpsExport.idDoc, database, resultSet.getTimestamp("_last_upd"));
                                 oLogEty = SDpsGoogleCloudUtils.processSingleRecord(session, oFd, null, true, database);
                                 lLogFiles.add(oLogEty);
                             }
@@ -388,8 +388,8 @@ public abstract class SExportDataUtils {
                     } // Si no existe en la bitácora de siie, se sube
                     else {
                         try {
-                            SFileData oFileData = new SFileData(oDpsExport.id_year,
-                                    oDpsExport.id_doc,
+                            SFileData oFileData = new SFileData(oDpsExport.idYear,
+                                    oDpsExport.idDoc,
                                     database,
                                     resultSet.getTimestamp("_last_upd"));
                             oLogEty = SDpsGoogleCloudUtils.processSingleRecord(session, oFileData, null, false, database);
@@ -400,14 +400,14 @@ public abstract class SExportDataUtils {
                                 }
                                 else {
                                     Logger.getLogger(SExportUtils.class.getName()).log(Level.SEVERE, "Error al subir el archivo de la OC. "
-                                            + oDpsExport.id_year + "_" + oDpsExport.id_doc + ". "
+                                            + oDpsExport.idYear + "_" + oDpsExport.idDoc + ". "
                                             + oLogEty.getResponseBody());
                                 }
                             }
                         }
                         catch (Exception e) {
                             Logger.getLogger(SExportUtils.class.getName()).log(Level.SEVERE, "No se pudo generar el PDF de la OC para exportación. "
-                                    + "" + oDpsExport.id_year + "_" + oDpsExport.id_doc, e);
+                                    + "" + oDpsExport.idYear + "_" + oDpsExport.idDoc, e);
                         }
                     }
                 }
@@ -1245,7 +1245,7 @@ public abstract class SExportDataUtils {
                         + "d.num_ser, d.num, d.dt, d.id_year, d.id_doc, "
                         + "d.b_authorn, d.b_link, d.b_del, d.fid_st_dps, d.ts_edit, d.ts_authorn, d.ts_link, "
                         + "d.tot_r, d.tot_cur_r, d.exc_rate, d.fid_cur, d.fid_func_sub, d.fid_bp_r, c.cur_key, nat.dps_nat, "
-                        + "d.priority, "
+                        + "d.priority, d.dt_doc_delivery_n, d.dt_doc_lapsing_n, "
                         + "COALESCE(d.acc_tag, '') AS _acc_tag, "
                         + "COALESCE(dcfd.pay_met, '') AS _pay_met, "
                         + "COALESCE(dcfd.cfd_use, '') AS _cfd_use, "
@@ -1313,52 +1313,54 @@ public abstract class SExportDataUtils {
                     SExportDataDps oDpsExport = new SExportDataDps();
 
                     oDpsExport.company = companyId;
-                    oDpsExport.id_year = resultSet.getInt("d.id_year");
-                    oDpsExport.id_doc = resultSet.getInt("d.id_doc");
-                    oDpsExport.transaction_class = SSwapConsts.TXN_CAT_PURCHASE;
+                    oDpsExport.idYear = resultSet.getInt("d.id_year");
+                    oDpsExport.idDoc = resultSet.getInt("d.id_doc");
+                    oDpsExport.transactionClass = SSwapConsts.TXN_CAT_PURCHASE;
                     oDpsExport.partner = resultSet.getInt("d.fid_bp_r");
                     oDpsExport.series = resultSet.getString("d.num_ser");
                     oDpsExport.number = resultSet.getInt("d.num");
                     oDpsExport.date = SLibUtils.DbmsDateFormatDate.format(resultSet.getDate("d.dt")); // yyyy-mm-dd
+                    oDpsExport.dateDocDelivery = resultSet.getDate("d.dt_doc_delivery_n") != null ? SLibUtils.DbmsDateFormatDate.format(resultSet.getDate("d.dt_doc_delivery_n")) : null;
+                    oDpsExport.dateDocLapsing = resultSet.getDate("d.dt_doc_lapsing_n") != null ? SLibUtils.DbmsDateFormatDate.format(resultSet.getDate("d.dt_doc_lapsing_n")) : null;
                     oDpsExport.nature = resultSet.getString("nat.dps_nat");
                     oDpsExport.currency = resultSet.getString("c.cur_key");
                     oDpsExport.amount = resultSet.getDouble("d.tot_cur_r");
-                    oDpsExport.exchange_rate = resultSet.getDouble("d.exc_rate");
+                    oDpsExport.exchangeRate = resultSet.getDouble("d.exc_rate");
                     oDpsExport.notes = resultSet.getString("_notes");
-                    oDpsExport.functional_area = resultSet.getInt("d.fid_func_sub");
-                    oDpsExport.fiscal_use = resultSet.getString("_cfd_use");
+                    oDpsExport.functionalArea = resultSet.getInt("d.fid_func_sub");
+                    oDpsExport.fiscalUse = resultSet.getString("_cfd_use");
                     String paymentMethod = resultSet.getString("_pay_met");
                     if (paymentMethod != null && !paymentMethod.isEmpty()) {
-                        oDpsExport.payment_method = paymentMethod;
+                        oDpsExport.paymentMethod = paymentMethod;
                     }
                     else {
-                        oDpsExport.payment_method = resultSet.getInt("d.fid_tp_pay") == SDataConstantsSys.TRNS_TP_PAY_CASH ? DCfdi40Catalogs.MDP_PUE : DCfdi40Catalogs.MDP_PPD;
+                        oDpsExport.paymentMethod = resultSet.getInt("d.fid_tp_pay") == SDataConstantsSys.TRNS_TP_PAY_CASH ? DCfdi40Catalogs.MDP_PUE : DCfdi40Catalogs.MDP_PPD;
                     }
                     oDpsExport.concepts = resultSet.getString("c_info.ref_items");
-                    oDpsExport.cost_profit_center = resultSet.getString("c_info.cecos");
-                    oDpsExport.account_tag = resultSet.getString("_acc_tag");
+                    oDpsExport.costProfitCenter = resultSet.getString("c_info.cecos");
+                    oDpsExport.accountTag = resultSet.getString("_acc_tag");
                     oDpsExport.priority = resultSet.getInt("d.priority");
-                    oDpsExport.is_deleted = resultSet.getBoolean("d.b_del") || resultSet.getInt("d.fid_st_dps") == SDataConstantsSys.TRNS_ST_DPS_ANNULED;
+                    oDpsExport.isDeleted = resultSet.getBoolean("d.b_del") || resultSet.getInt("d.fid_st_dps") == SDataConstantsSys.TRNS_ST_DPS_ANNULED;
                     rms = resultSet.getString("_rms");
 
                     if (resultSet.getInt("d.fid_st_dps_authorn") == SDataConstantsSys.TRNS_ST_DPS_AUTHORN_AUTHORN) {
-                        oDpsExport.authz_authorization = SSwapConsts.AUTHZ_STATUS_OK;
+                        oDpsExport.authzAuthorization = SSwapConsts.AUTHZ_STATUS_OK;
                     }
                     else if (resultSet.getInt("d.fid_st_dps_authorn") == SDataConstantsSys.TRNS_ST_DPS_AUTHORN_REJECT) {
-                        oDpsExport.authz_authorization = SSwapConsts.AUTHZ_STATUS_REJECTED;
+                        oDpsExport.authzAuthorization = SSwapConsts.AUTHZ_STATUS_REJECTED;
                     }
 
                     // PDF de la OC:
                     if (uploadOcPDF) {
                         SDbComSyncLogEntry oLogEty = SExportDpsFileUtils.getLastSynchronization(
-                                session, SSyncType.PUR_ORDER_FILE, oDpsExport.id_year + "_" + oDpsExport.id_doc, database);
+                                session, SSyncType.PUR_ORDER_FILE, oDpsExport.idYear + "_" + oDpsExport.idDoc, database);
                         if (oLogEty != null) {
-                            SFileData oFd = new SFileData(oDpsExport.id_year, oDpsExport.id_doc, database, lastSyncDatetime);
+                            SFileData oFd = new SFileData(oDpsExport.idYear, oDpsExport.idDoc, database, lastSyncDatetime);
                             // comparacion de last update para actualizar el archivo
                             SExportDataDpsFile oFile = new SExportDataDpsFile();
                             oFile.filename_storage = oFd.getFileName();
                             if (oFile.filename_storage.isEmpty()) {
-                                Logger.getLogger(SExportUtils.class.getName()).log(Level.WARNING, "filename_storage de OC vacío, se omite. " + oDpsExport.id_year + "_" + oDpsExport.id_doc);
+                                Logger.getLogger(SExportUtils.class.getName()).log(Level.WARNING, "filename_storage de OC vacío, se omite. " + oDpsExport.idYear + "_" + oDpsExport.idDoc);
                             }
                             else {
                                 oFile.filename_original = oFile.filename_storage;
@@ -1371,23 +1373,23 @@ public abstract class SExportDataUtils {
                         } // Si no existe en la bitácora de siie, se sube
                         else {
                             Logger.getLogger(SExportUtils.class.getName()).log(Level.WARNING, "PDF de OC No existe. "
-                                    + "Sincronizando: " + oDpsExport.id_year + "_" + oDpsExport.id_doc);
+                                    + "Sincronizando: " + oDpsExport.idYear + "_" + oDpsExport.idDoc);
                             try {
-                                SFileData oFileData = new SFileData(oDpsExport.id_year,
-                                        oDpsExport.id_doc,
+                                SFileData oFileData = new SFileData(oDpsExport.idYear,
+                                        oDpsExport.idDoc,
                                         database,
                                         null);
                                 oLogEty = SDpsGoogleCloudUtils.processSingleRecord(session, oFileData, null, false, database);
                                 if (oLogEty != null) {
                                     if (Integer.parseInt(oLogEty.getResponseCode()) == 200
                                             || Integer.parseInt(oLogEty.getResponseCode()) == 201) {
-                                        SFileData oFd = new SFileData(oDpsExport.id_year, oDpsExport.id_doc, database, lastSyncDatetime);
+                                        SFileData oFd = new SFileData(oDpsExport.idYear, oDpsExport.idDoc, database, lastSyncDatetime);
                                         // comparacion de last update para actualizar el archivo
                                         SExportDataDpsFile oFile = new SExportDataDpsFile();
                                         oFile.filename_storage = oFd.getFileName();
                                         if (oFile.filename_storage.isEmpty()) {
                                             Logger.getLogger(SExportUtils.class.getName()).log(Level.WARNING, "filename_storage de OC vacío, se omite. "
-                                                    + "" + oDpsExport.id_year + "_" + oDpsExport.id_doc);
+                                                    + "" + oDpsExport.idYear + "_" + oDpsExport.idDoc);
                                         } else {
                                             oFile.filename_original = oFile.filename_storage;
                                             oFile.title = "PDF de la OC";
@@ -1398,7 +1400,7 @@ public abstract class SExportDataUtils {
                                         }
                                     } else {
                                         Logger.getLogger(SExportUtils.class.getName()).log(Level.SEVERE, "Error al subir el archivo de la OC. "
-                                                + oDpsExport.id_year + "_" + oDpsExport.id_doc + ". "
+                                                + oDpsExport.idYear + "_" + oDpsExport.idDoc + ". "
                                                 + oLogEty.getResponseBody());
                                     }
                                     ArrayList<SDbSyncLogEntry> l = new ArrayList<>();
@@ -1413,19 +1415,19 @@ public abstract class SExportDataUtils {
                             }
                             catch (Exception e) {
                                 Logger.getLogger(SExportUtils.class.getName()).log(Level.SEVERE, "No se pudo generar el PDF de la OC para exportación. "
-                                        + "" + oDpsExport.id_year + "_" + oDpsExport.id_doc, e);
+                                        + "" + oDpsExport.idYear + "_" + oDpsExport.idDoc, e);
                             }
                         }
                     }
 
                     // documentos (archivos de cotizaciones)
                     boolean withUrl = false;
-                    ArrayList<SWebDpsFile> lDpsFiles = oDocCore.getDpsFiles(oDpsExport.id_year, oDpsExport.id_doc, withUrl, statement.getConnection().createStatement(), database);
+                    ArrayList<SWebDpsFile> lDpsFiles = oDocCore.getDpsFiles(oDpsExport.idYear, oDpsExport.idDoc, withUrl, statement.getConnection().createStatement(), database);
                     for (SWebDpsFile oDpsFile : lDpsFiles) {
                         SExportDataDpsFile oDpsFileExport = new SExportDataDpsFile();
                         oDpsFileExport.filename_storage = oDpsFile.getoWebFile().getCloudStorageName();
                         if (oDpsFileExport.filename_storage.isEmpty()) {
-                            Logger.getLogger(SExportUtils.class.getName()).log(Level.WARNING, "filename_storage de COT vacío, se omite. " + oDpsExport.id_year + "_" + oDpsExport.id_doc);
+                            Logger.getLogger(SExportUtils.class.getName()).log(Level.WARNING, "filename_storage de COT vacío, se omite. " + oDpsExport.idYear + "_" + oDpsExport.idDoc);
                         }
                         else {
                             oDpsFileExport.title = "Evidencia de cotización";
@@ -1461,7 +1463,7 @@ public abstract class SExportDataUtils {
                                 oRmFile = new SExportDataDpsFile();
                                 oRmFile.filename_storage = fileName;
                                 if (oRmFile.filename_storage.isEmpty()) {
-                                    Logger.getLogger(SExportUtils.class.getName()).log(Level.WARNING, "filename_storage de RM vacío, se omite. " + oDpsExport.id_year + "_" + oDpsExport.id_doc);
+                                    Logger.getLogger(SExportUtils.class.getName()).log(Level.WARNING, "filename_storage de RM vacío, se omite. " + oDpsExport.idYear + "_" + oDpsExport.idDoc);
                                 }
                                 else {
                                     oRmFile.filename_original = oRmFile.filename_storage;
@@ -1487,9 +1489,9 @@ public abstract class SExportDataUtils {
         boolean withUrl = false;
         for (SExportData oDps : lDps) {
             SExportDataDpsContainer wDps = (SExportDataDpsContainer) oDps;
-            if (withJsonData || wDps.document.authz_authorization == SSwapConsts.AUTHZ_STATUS_OK || wDps.document.authz_authorization == SSwapConsts.AUTHZ_STATUS_REJECTED) {
-                wDps.document.document_json = oSD.getDpsByPk(wDps.document.id_year,
-                        wDps.document.id_doc,
+            if (withJsonData || wDps.document.authzAuthorization == SSwapConsts.AUTHZ_STATUS_OK || wDps.document.authzAuthorization == SSwapConsts.AUTHZ_STATUS_REJECTED) {
+                wDps.document.documentJson = oSD.getDpsByPk(wDps.document.idYear,
+                        wDps.document.idDoc,
                         wDps.document.company,
                         withUrl,
                         session);
@@ -3055,8 +3057,8 @@ public abstract class SExportDataUtils {
             case PUR_ORDER:
                 exportPurchaseOrdersFiles(session, 0, 0, null, null);
                 boolean uploadPdf = true;
-                boolean withJsonData = false;
-                data = getListOfPurchaseOrdersToExport(session, 0, 0, uploadPdf, withJsonData);
+                boolean withJsonData = true;
+                data = getListOfPurchaseOrdersToExport(session, 2025, 11790, uploadPdf, withJsonData);
                 break;
 
             case PUR_REF_ORDER:
