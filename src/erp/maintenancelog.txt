@@ -13,7 +13,7 @@ Rodrigo Abel AYALA VÁZQUEZ
 9) Se corrigió el usuario que efectúa el pago (mostrado) en las vistas de estatus de pagos.
 10) Fix en eliminación de layouts bancarios: los pagos 'en tesorería' se eliminan, las solicitudes de pago regresan a 'autorizado' y se eliminan sus vínculos con el layout.
    Se impide reactivar un layout eliminado, y eliminar un layout que tenga pagos cancelados o comprobados.
-11) Fix en contabilización y descontabilización de transferencias de layouts bancarios: <<SDbBankLayout -> save()>>
+11) Fix en contabilización y descontabilización de transferencias de layouts bancarios:
    Al contabilizar, solo se operan los pagos de las transferencias contabilizadas (antes se operaban todos los pagos del layout). 
    Al descontabilizar, se elimina su pago 'P' y se exporta eliminado al portal, sus solicitudes de pago permanecen en el layout. 
    Al volver a contabilizar una transferencia descontabilizada, se reactiva el mismo pago.
