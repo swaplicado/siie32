@@ -1,3 +1,61 @@
+===============================================================================
+SIIE 3.2 313.1/ 2026-12-15
+Rodrigo Abel AYALA VÁZQUEZ
+--------------------------------------------------------------------------------
+1) Restricción a cambios de precios en partidas de facturas dependientes de OC o con movs. de almacén, límite 1% respecto al importe proporcional de la partida origen.
+2) Fix de nombre del ítem en el cuerpo del correo de solicitudes de cotización y en la partida de la requisición.
+3) Se agregaron permisos y validaciones al botón de modificación de fecha y uso CFDI en ordenes de compra.
+4) Se agregó validación de periodo contable abierto al modificar la fecha de la factura de ventas.
+5) Arreglo en el layout de Anticipos cuando la cuenta es de tipo CIE, ya no salen cuentas sin 'Convenio' configurado.
+6) Nuevo botón para modificar fecha de una poliza si el perdiodo está abierto y la nueva fecha es del mismo mes.
+7) Fix de la consulta para calcular el balance de los pagos pendientes al crear una solicitud de pago.
+8) En la vista de 'pagos operados' se agregaron las columnas de pago operado manualmente, folio y fecha del layout bancario.
+9) Se corrigió el usuario que efectúa el pago (mostrado) en las vistas de estatus de pagos.
+10) Fix en eliminación de layouts bancarios: los pagos 'en tesorería' se eliminan, las solicitudes de pago regresan a 'autorizado' y se eliminan sus vínculos con el layout.
+   Se impide reactivar un layout eliminado, y eliminar un layout que tenga pagos cancelados o comprobados.
+11) Fix en contabilización y descontabilización de transferencias de layouts bancarios: <<SDbBankLayout -> save()>>
+   Al contabilizar, solo se operan los pagos de las transferencias contabilizadas (antes se operaban todos los pagos del layout). 
+   Al descontabilizar, se elimina su pago 'P' y se exporta eliminado al portal, sus solicitudes de pago permanecen en el layout. 
+   Al volver a contabilizar una transferencia descontabilizada, se reactiva el mismo pago.
+12) Nuevo botón 'Sacar del layout' en la contabilización de layouts bancarios para sacar transferencias no contabilizadas, se quitan del XML del layout,
+   se recalculan sus totales, se eliminan sus pagos y sus solicitudes de pago regresan a 'autorizado' para integrarse a un nuevo layout.
+13) Fix en cambio de póliza de transferencias contabilizadas de layouts bancarios: los traspasos de impuestos (IVA y retenciones) se generaban en cero.
+14) Fix en botón de Cambiar moneda de pago de las solicitudes de pago:
+   Guardado de las partidas de la solicitud (antes solo se guardaba el encabezado).
+   Al cambiar a moneda extranjera se toma el monto exacto del adeudo en lugar de convertirlo con el TC.
+   Actualización de los montos a la ejecución además de los montos a la solicitud.
+   La solicitud queda en estatus Autorizada en proceso para que se exporte al portal.
+   Mensajes de validación más claros y corregidos.
+15) Fix en botón de Reprogramar solicitud de pago: el recálculo se hacía con la moneda del pago en lugar de la moneda del adeudo
+   y con el indicador de complemento de pago en lugar de verificar si se paga en moneda local, lo que convertía los montos a pesos
+   y cambiaba la moneda de la partida. Ahora se recalcula con la moneda y el TC del adeudo a la fecha programada.
+16) Fix en botón de Reactivar solicitud de pago rechazada:
+   Guardado de las partidas cuando se cambia la moneda de pago.
+   Recálculo del monto con el TC de la fecha requerida, tomando en cuenta el monto capturado (antes se ignoraba).
+17) Validación en el diálogo de Reprogramar y Reactivar de que exista el TC de la moneda del adeudo en la fecha capturada.
+18) Tooltips y títulos más claros en los botones y diálogos de Reprogramar y Reactivar solicitud de pago.
+19) Fix en vistas de "Mis requisiciones": Al momento de poner el filtro de Solicitante no se distinguía entre las subvistas de Mis y la de Todas.
+   Ahora estas vistas (Mis) siempre se filtran por el usuario solicitante.
+20) Validación de consistencia de naturaleza (activo fijo o no) al importar requisiciones a órdenes de compra:
+   Se valida la naturaleza del documento contra la de la requisición, y el concepto/gasto de cada partida (el de la partida o, si no tiene, el del encabezado) contra la naturaleza de la requisición.
+   Si el ítem de la partida no requiere ítem de referencia, se valida el ítem mismo, solo si su categoría es de activo fijo o de gastos.
+21) Validación de consistencia de naturaleza al importar órdenes de compra a facturas (botón Importar documento, importación desde la factura e Importar CFDI con orden de compra):
+   Se valida la naturaleza de la factura contra la de la orden de compra, el uso de CFDI de la orden de compra y el del XML de la factura,
+   y el ítem de referencia de cada partida (o, si no tiene, el ítem mismo, solo si su categoría es de activo fijo o de gastos) contra la naturaleza de la orden de compra.
+   En Importar CFDI con orden de compra se valida el ítem de referencia elegido en el diálogo para cada concepto del CFDI.
+22) Creación de la clase erp.mtrn.data.STrnDpsNatureUtils, con las utilerías para validar la consistencia de la naturaleza de los documentos (activo fijo o no) contra sus conceptos/gastos (ítems de referencia) y usos de CFDI.
+23) Las inconsistencias de naturaleza se muestran como advertencia (se puede continuar) a los usuarios con rol de contador o contador auxiliar con nivel de editor o mayor,
+   y como error (no se puede continuar) a los demás usuarios.
+24) Al importar requisiciones a órdenes de compra, el ítem de referencia (concepto/gasto de la partida o del encabezado) solo se asigna a las partidas cuyo ítem lo requiere,
+   igual que en la captura de partidas (antes se asignaba a todas, y al facturar la orden de compra con Importar CFDI se perdía).
+25) Se deshabilitó el botón de Importar requisición en la vista de notas de crédito de compras.
+26) Se agregó a la vista de Solicitudes de pago el botón 'Ver movimientos asociado de negocios' de la vista de documentos y se agregó al filtro las solcitudes de pago operadas manualmente.
+27) Fix en botón de modificación de fecha y uso CFDI en OC, si la OC no tiene uso CFDI solo se permite modificar la fecha. Además corrección en el usuario que modificó.
+28) Fix en el marcado de pagos que requieren CRP: requiere CRP sólo si al menos uno de sus documentos tiene método de pago PPD (CFDI, XML del CFDI o crédito = PPD).
+   Aplica a los pagos generados por layout bancario y a las solicitudes de pago creadas al importar documentos.
+29) Nuevo botón 'Quitar que requiera complemento de pago' en las vistas de solicitudes de pago autorizadas y pagos operados.
+30) Cambio en la columna Entradas a almacen y fix botón para imprimir dichas entradas en la vista de 'Seguimiento al proceso de compras' y en 'Ver estatus de autorización de la orden' en pedidos con autorización interna.
+
 ================================================================================
 SIIE 3.2 313.0/ 2026-12-09
 Sergio Abraham FLORES GUTIÉRREZ
