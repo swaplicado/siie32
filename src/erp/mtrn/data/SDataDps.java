@@ -104,7 +104,7 @@ import sa.lib.mail.SMailSender;
 
 /**
  * WARNING: Every change that affects the structure of this registry must be reflected in SIIE/ETL Avista classes and methods!
- * @author Sergio Flores, Juan Barajas, Daniel López, Isabel Servín, Adrián Avilés, Claudio Peña, Edwin Carmona, Sergio Flores
+ * @author Sergio Flores, Juan Barajas, Daniel López, Isabel Servín, Adrián Avilés, Claudio Peña, Edwin Carmona, Sergio Flores, Rodrigo Ayala
  */
 public class SDataDps extends erp.lib.data.SDataRegistry implements java.io.Serializable, erp.cfd.SCfdXmlCfdi32, erp.cfd.SCfdXmlCfdi33, erp.cfd.SCfdXmlCfdi40 {
 
@@ -2286,13 +2286,14 @@ public class SDataDps extends erp.lib.data.SDataRegistry implements java.io.Seri
         
         mnLastDbActionResult = SLibConsts.UNDEFINED;
         try {
+            int dateDiff = (int) SLibTimeUtilities.getDaysDiff(newDate, mtDate);
             sql = "UPDATE trn_dps SET dt = '" + SLibUtils.DbmsDateFormatDate.format(newDate) + "', " + 
                     "dt_doc = '" + SLibUtils.DbmsDateFormatDate.format(newDate) + "', " +
-                    "dt_start_cred = '" + SLibUtils.DbmsDateFormatDate.format(SLibTimeUtilities.addDate(mtDateStartCredit, SLibConstants.UNDEFINED, SLibConstants.UNDEFINED, (int)SLibTimeUtilities.getDaysDiff(newDate, mtDate))) + "' " +
-                    (mtDateShipment_n != null ? ", dt_shipment_n = '" + SLibUtils.DbmsDateFormatDate.format(SLibTimeUtilities.addDate(mtDateShipment_n, SLibConstants.UNDEFINED, SLibConstants.UNDEFINED, (int)SLibTimeUtilities.getDaysDiff(newDate, mtDate))) + "' " : "" ) +
-                    (mtDateDelivery_n != null ? ", dt_delivery_n = '" + SLibUtils.DbmsDateFormatDate.format(SLibTimeUtilities.addDate(mtDateDelivery_n, SLibConstants.UNDEFINED, SLibConstants.UNDEFINED, (int)SLibTimeUtilities.getDaysDiff(newDate, mtDate))) + "' " : "" ) +
-                    (mtDateDocLapsing_n != null ? ", dt_doc_lapsing_n = '" + SLibUtils.DbmsDateFormatDate.format(SLibTimeUtilities.addDate(mtDateDocLapsing_n, SLibConstants.UNDEFINED, SLibConstants.UNDEFINED, (int)SLibTimeUtilities.getDaysDiff(newDate, mtDate))) + "' " : "" ) +
-                    (mtDateDocDelivery_n != null ? ", dt_doc_delivery_n = '" + SLibUtils.DbmsDateFormatDate.format(SLibTimeUtilities.addDate(mtDateDocDelivery_n, SLibConstants.UNDEFINED, SLibConstants.UNDEFINED, (int)SLibTimeUtilities.getDaysDiff(newDate, mtDate))) + "' " : "" ) +
+                    "dt_start_cred = '" + SLibUtils.DbmsDateFormatDate.format(SLibTimeUtilities.addDate(mtDateStartCredit, 0, 0, dateDiff)) + "' " +
+                    (mtDateShipment_n != null ? ", dt_shipment_n = '" + SLibUtils.DbmsDateFormatDate.format(SLibTimeUtilities.addDate(mtDateShipment_n, 0, 0, dateDiff)) + "' " : "" ) +
+                    (mtDateDelivery_n != null ? ", dt_delivery_n = '" + SLibUtils.DbmsDateFormatDate.format(SLibTimeUtilities.addDate(mtDateDelivery_n, 0, 0, dateDiff)) + "' " : "" ) +
+                    (mtDateDocLapsing_n != null ? ", dt_doc_lapsing_n = '" + SLibUtils.DbmsDateFormatDate.format(SLibTimeUtilities.addDate(mtDateDocLapsing_n, 0, 0, dateDiff)) + "' " : "" ) +
+                    (mtDateDocDelivery_n != null ? ", dt_doc_delivery_n = '" + SLibUtils.DbmsDateFormatDate.format(SLibTimeUtilities.addDate(mtDateDocDelivery_n, 0, 0, dateDiff)) + "' " : "" ) +
                     "WHERE id_year = " + mnPkYearId + " AND id_doc = " + mnPkDocId + ";";
             connection.createStatement().execute(sql);
             mbAuxIsFormerRecordAutomatic = false;

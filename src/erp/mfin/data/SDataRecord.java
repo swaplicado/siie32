@@ -39,12 +39,13 @@ import sa.lib.db.SDbConsts;
 
 /**
  *
- * @author Sergio Flores, Isabel Servín
+ * @author Sergio Flores, Isabel Servín, Rodrigo Ayala
  */
 public class SDataRecord extends erp.lib.data.SDataRegistry implements java.io.Serializable {
 
     public static final int FIELD_AUDIT = 1;
     public static final int FIELD_USER_EDIT_ID = 2;
+    public static final int FIELD_DATE = 3;
     
     protected int mnPkYearId;
     protected int mnPkPeriodId;
@@ -654,7 +655,7 @@ public class SDataRecord extends erp.lib.data.SDataRegistry implements java.io.S
     
     public void saveField(java.sql.Connection connection, final int field, final Object value) throws Exception {
         String sql = "UPDATE fin_rec SET ";
-        
+
         switch (field) {
             case FIELD_AUDIT:
                 mbIsAudited = (boolean) value;
@@ -664,6 +665,10 @@ public class SDataRecord extends erp.lib.data.SDataRegistry implements java.io.S
                 mnFkUserEditId = (int) value;
                 sql += "fid_usr_edit = " + mnFkUserEditId + ", ts_edit = NOW() ";
                 break;
+            case FIELD_DATE:
+                mtDate = (java.util.Date) value;
+                sql += "dt = '" + SLibUtils.DbmsDateFormatDate.format(mtDate) + "', fid_usr_edit = " + mnFkUserEditId + ", ts_edit = NOW() ";
+                break;
             default:
                 throw new Exception(SLibConsts.ERR_MSG_OPTION_UNKNOWN);
         }
@@ -671,7 +676,7 @@ public class SDataRecord extends erp.lib.data.SDataRegistry implements java.io.S
         try (Statement statement = connection.createStatement()) {
             sql += "WHERE id_year = " + mnPkYearId + " AND id_per = " + mnPkPeriodId + " AND " +
                     "id_bkc = " + mnPkBookkeepingCenterId + " AND id_tp_rec = '" + msPkRecordTypeId + "' AND id_num = " + mnPkNumberId + " ";
-            
+
             statement.execute(sql);
         }
     }

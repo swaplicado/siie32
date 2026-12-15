@@ -26,7 +26,7 @@ import sa.lib.gui.SGuiSession;
 
 /**
  *
- * @author Isabel Servín, Sergio Flores, Edwin Carmona
+ * @author Isabel Servín, Sergio Flores, Edwin Carmona, Rodrigo Ayala
  */
 public class SDbPayment extends SDbRegistryUser {
     
@@ -1065,28 +1065,30 @@ public class SDbPayment extends SDbRegistryUser {
         }
         else {
             int[] newPaymentCurrencyKey = new int[] { newPaymentCurrencyId };
-            
+            String newPaymentCurrencyCode = session.getSessionCustom().getCurrencyCode(newPaymentCurrencyKey);
+
             int paymentCurrencyId = mnFkCurrencyId; // variable declared to improve understanding of alghrithm
             int[] paymentCurrencyKey = new int[] { paymentCurrencyId };
-            
-            prefix += "la nueva moneda, " + session.getSessionCustom().getCurrencyCode(newPaymentCurrencyKey) + ", ";
-            
+
+            prefix += "la nueva moneda, " + newPaymentCurrencyCode + ", ";
+
             if (newPaymentCurrencyId == paymentCurrencyId)  {
                 // the new payment currency cannot be the current one:
-                throw new Exception(prefix + "es distintia a la actual moneda de pago, " + session.getSessionCustom().getCurrencyCode(paymentCurrencyKey) + ".");
+                throw new Exception(prefix + "es distinta a la actual moneda de pago, " + session.getSessionCustom().getCurrencyCode(paymentCurrencyKey) + ".");
             }
             else {
                 SDbPaymentEntry paymentEntry = maChildEntries.get(0);
-                
+
                 int entryCurrencyId = paymentEntry.getFkEntryCurrencyId(); // variable declared to improve understanding of alghrithm
                 int[] entryCurrencyKey = new int[] { entryCurrencyId };
-                
+                String entryCurrencyCode = session.getSessionCustom().getCurrencyCode(entryCurrencyKey);
+
                 boolean isLocalNewPaymentCurrency = session.getSessionCustom().isLocalCurrency(newPaymentCurrencyKey);
-                boolean isLocalEntryCurrency = session.getSessionCustom().isLocalCurrency(entryCurrencyKey);
-                
+
                 if (!(isLocalNewPaymentCurrency || newPaymentCurrencyId == entryCurrencyId)) {
                     // the new payment currency only can be either the local one or the entry's currency:
-                    throw new Exception(prefix + "es igual a la actual moneda a pagar, " + session.getSessionCustom().getCurrencyCode(entryCurrencyKey) + (isLocalEntryCurrency ? "" : ", o a la moneda local, " + session.getSessionCustom().getLocalCurrencyCode()) + ".");
+                    throw new Exception("<html>" + prefix + "es igual a la <b>Moneda a pagar</b> de la solicitud de pago, " + entryCurrencyCode + ", "
+                            + "o a la moneda local, " + session.getSessionCustom().getLocalCurrencyCode() + ".<br></html>");
                 }
                 else {
                     double exchangeRate;
@@ -1100,25 +1102,27 @@ public class SDbPayment extends SDbRegistryUser {
                         mdPaymentExchangeRateApplication = 1;
                     }
                     else {
-                        // change from local to foreign currency:
+                        // Change from local to foreign currency (the new payment currency is the entry's currency):
                         exchangeRate = SDocumentUtils.getExchangeRate(session, newPaymentCurrencyId, mtDateApplication);
-                        
-                        mdPaymentApplicationCy = SLibUtils.roundAmount(mdPaymentApplicationCy / exchangeRate); // start from the original required payment amount
+
+                        mdPaymentApplicationCy = paymentEntry.getDestinyPaymentApplicationEntryCy(); // the required payment amount in the entry's currency, no conversion needed
                         mdPaymentExchangeRateApplication = exchangeRate;
                     }
-                    
+
                     entryConversionRate = newPaymentCurrencyId == entryCurrencyId ? 1 : (1 / exchangeRate);
-                    
+
                     mdPaymentApplication = SLibUtils.roundAmount(mdPaymentApplicationCy * mdPaymentExchangeRateApplication);
+                    mdPaymentCy = mdPaymentApplicationCy; // same value "at application"!
                     mdPaymentExchangeRate = mdPaymentExchangeRateApplication; // same value "at application"!
                     mdPayment = mdPaymentApplication; // same value "at application"!
                     mnFkCurrencyId = newPaymentCurrencyId;
-                    
+
                     paymentEntry.setEntryPaymentApplicationCy(mdPaymentApplicationCy);
 
                     paymentEntry.setEntryPaymentApplication(mdPaymentApplication);
                     paymentEntry.setConversionRateApplication(entryConversionRate);
 
+                    paymentEntry.setEntryPaymentCy(paymentEntry.getEntryPaymentApplicationCy()); // same value "at application"!
                     paymentEntry.setEntryPayment(paymentEntry.getEntryPaymentApplication()); // same value "at application"!
                     paymentEntry.setConversionRate(paymentEntry.getConversionRateApplication()); // same value "at application"!
                 }

@@ -50,7 +50,7 @@ import sa.lib.gui.SGuiParams;
 
 /**
  *
- * @author Isabel Servín, Sergio Flores, Adrián Avilés, Edwin Carmona
+ * @author Isabel Servín, Sergio Flores, Adrián Avilés, Edwin Carmona, Rodrigo Ayala
  */
 public class SViewPaymentStatus extends SGridPaneView implements ItemListener, ActionListener {
     
@@ -69,6 +69,7 @@ public class SViewPaymentStatus extends SGridPaneView implements ItemListener, A
 
     private JButton jbPaymentMarkAsPaid;
     private JButton jbPaymentReschedule;
+    private JButton jbChangeReceiptPaymentReq;
     private JButton jbExportDataToSwapServices;
 
     private SDialogPaymentChangeStatus moDialogPaymentChangeStatus;
@@ -113,7 +114,9 @@ public class SViewPaymentStatus extends SGridPaneView implements ItemListener, A
         jbPaymentMarkAsPaid = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_close_to_qtn.gif")),
                 "Cambiar cuenta bancaria", this);
         jbPaymentReschedule = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/gui_cal.gif")),
-                "Cambiar fecha requerida o programada", this);
+                "Cambiar fecha de operación o bajar el monto pagado", this);
+        jbChangeReceiptPaymentReq = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_doc_open.gif")),
+                "Quitar que requiera complemento de pago", this);
         jbExportDataToSwapServices = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_move_up_ind.gif")),
                 "Exportar registros '" + SSwapUtils.translateSyncType(SSyncType.PUR_PAYMENT, SLibConsts.LAN_ISO639_ES) + "' a " + SSwapConsts.SWAP_SERVICES, this);
         if (mnGridSubtype == SModSysConsts.FINS_ST_PAY_EXEC || (mnGridSubtype == SModSysConsts.FINS_ST_PAY_EXEC && !mbIsPending)) {
@@ -151,13 +154,19 @@ public class SViewPaymentStatus extends SGridPaneView implements ItemListener, A
                     break;
             }
         }
-        
+
+        SDataUser user = ((SClientInterface) miClient).getSessionXXX().getUser();
+        jbChangeReceiptPaymentReq.setEnabled(
+                user.hasRight((SClientInterface) miClient, SDataConstantsSys.ROL_FIN_ACCT).Level >= SUtilConsts.LEV_EDITOR ||
+                user.hasRight((SClientInterface) miClient, SDataConstantsSys.ROL_FIN_ACCT_AUX).Level >= SUtilConsts.LEV_EDITOR);
+
         getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(moFilterFuncArea);
         getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(moFilterCurrency);
         
         if (mnGridSubtype == SModSysConsts.FINS_ST_PAY_EXEC) {
             getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbPaymentMarkAsPaid);
             getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbPaymentReschedule);
+            getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbChangeReceiptPaymentReq);
             getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbExportDataToSwapServices);
         }
     }
@@ -193,6 +202,22 @@ public class SViewPaymentStatus extends SGridPaneView implements ItemListener, A
                     SGridRowView gridRow = (SGridRowView) getSelectedGridRow();
                     SPaymentUtils.reschedulePaymentExecDate((SClientInterface) miClient, mnGridType, gridRow.getRowPrimaryKey(),
                             moDialogPaymentChangeStatus, jbExportDataToSwapServices.getToolTipText());
+                }
+                catch (Exception e) {
+                    SLibUtils.showException(this, e);
+                }
+            }
+        }
+    }
+
+    // Quitar que requiera complemento de pago:
+    
+    private void actionChangeReceiptPaymentReq() {
+        if (jbChangeReceiptPaymentReq.isEnabled()) {
+            if (isRowDataUpdatableSelected()) {
+                try {
+                    SGridRowView gridRow = (SGridRowView) getSelectedGridRow();
+                    SPaymentUtils.removeReceiptPaymentRequired((SClientInterface) miClient, mnGridType, gridRow.getRowPrimaryKey(), jbExportDataToSwapServices.getToolTipText());
                 }
                 catch (Exception e) {
                     SLibUtils.showException(this, e);
@@ -289,7 +314,34 @@ public class SViewPaymentStatus extends SGridPaneView implements ItemListener, A
             default:
                 sql += (sql.isEmpty() ? "" : "AND ") + "v.fk_st_pay = " + mnGridSubtype + " "; // just in case!
         }
-        
+
+        String sqlExecFields = "";
+        String sqlExecJoins = "";
+
+        if (mnGridSubtype == SModSysConsts.FINS_ST_PAY_EXEC || mnGridSubtype == SModSysConsts.FINS_ST_PAY_IN_TREAS) {
+            sqlExecFields = "v.b_exec_man, "
+                    + "IF(v.b_exec_man, NULL, lay._lay_folio) AS _lay_folio, "
+                    + "IF(v.b_exec_man, NULL, lay._lay_date) AS _lay_date, ";
+
+            // Layouts bancarios del pago: vinculados directamente al pago o, si es solicitud de pago, a través de los pagos que la pagan:
+            sqlExecJoins = "LEFT JOIN ("
+                    + "SELECT x.id_pay, "
+                    + "GROUP_CONCAT(DISTINCT l.id_lay_bank ORDER BY l.id_lay_bank SEPARATOR '; ') AS _lay_folio, "
+                    + "MAX(l.dt_lay) AS _lay_date "
+                    + "FROM ("
+                    + "SELECT plb.id_pay, plb.id_lay_bank "
+                    + "FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " AS plb "
+                    + "UNION "
+                    + "SELECT pe.fk_pay_req_n AS id_pay, plb.id_lay_bank "
+                    + "FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_ETY) + " AS pe "
+                    + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " AS p ON p.id_pay = pe.id_pay AND NOT p.b_del AND p.fk_st_pay NOT IN ("
+                    + SModSysConsts.FINS_ST_PAY_CANC + ", " + SModSysConsts.FINS_ST_PAY_CANC_P + ") "
+                    + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " AS plb ON plb.id_pay = p.id_pay "
+                    + "WHERE pe.fk_pay_req_n IS NOT NULL) AS x "
+                    + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_LAY_BANK) + " AS l ON l.id_lay_bank = x.id_lay_bank AND NOT l.b_del "
+                    + "GROUP BY x.id_pay) AS lay ON lay.id_pay = v.id_pay ";
+        }
+
         msSql = "SELECT "
                 + "v.id_pay AS " + SDbConsts.FIELD_ID + "1, " 
                 + "b.bp AS " + SDbConsts.FIELD_NAME + ", "  
@@ -328,10 +380,11 @@ public class SViewPaymentStatus extends SGridPaneView implements ItemListener, A
                 + "IF(fk_st_pay >= " + SModSysConsts.FINS_ST_PAY_REJC_P + ", " + SGridConsts.ICON_WAIT + ", " + SGridConsts.ICON_NULL + ") AS _ico_proc, "
                 + "v.ts_usr_sched, "
                 + "v.ts_usr_exec, "
+                + sqlExecFields
                 + "ui.usr AS " + SDbConsts.FIELD_USER_INS_NAME + ", "
                 + "uu.usr AS " + SDbConsts.FIELD_USER_UPD_NAME + ", "
                 + "us.usr AS usr_sched, "
-                + "us.usr AS usr_exec "
+                + "ue.usr AS usr_exec "
                 + "FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " AS v "
                 + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.BPSU_BP) + " AS b ON " 
                 + "v.fk_ben = b.id_bp " 
@@ -357,7 +410,8 @@ public class SViewPaymentStatus extends SGridPaneView implements ItemListener, A
                 + "v.fk_usr_sched = us.id_usr "
                 + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.USRU_USR) + " AS ue ON " 
                 + "v.fk_usr_exec = ue.id_usr "
-                + (mbIsDetailed 
+                + sqlExecJoins
+                + (mbIsDetailed
                 ? "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_ETY) + " AS ve ON "
                 + "v.id_pay = ve.id_pay "
                 + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.CFGU_CUR) + " AS ce ON " 
@@ -404,6 +458,13 @@ public class SViewPaymentStatus extends SGridPaneView implements ItemListener, A
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE_DATETIME, "ts_usr_sched", "Usr TS aut pago"));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT_NAME_USR, "usr_exec", "Usr efectua pago"));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE_DATETIME, "ts_usr_exec", "Usr TS efectua pago"));
+        
+        if (mnGridSubtype == SModSysConsts.FINS_ST_PAY_EXEC || mnGridSubtype == SModSysConsts.FINS_ST_PAY_IN_TREAS) {
+            gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_BOOL_S, "b_exec_man", "Operado manualmente"));
+            gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT, "_lay_folio", "Folio layout bancario"));
+            gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE, "_lay_date", "Fecha layout bancario"));
+        }
+        
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT_NAME_USR, SDbConsts.FIELD_USER_INS_NAME, SGridConsts.COL_TITLE_USER_INS_NAME));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE_DATETIME, SDbConsts.FIELD_USER_INS_TS, SGridConsts.COL_TITLE_USER_INS_TS));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT_NAME_USR, SDbConsts.FIELD_USER_UPD_NAME, SGridConsts.COL_TITLE_USER_UPD_NAME));
@@ -442,6 +503,9 @@ public class SViewPaymentStatus extends SGridPaneView implements ItemListener, A
             }
             else if (button == jbPaymentReschedule) {
                 actionPaymentReschedule();
+            }
+            else if (button == jbChangeReceiptPaymentReq) {
+                actionChangeReceiptPaymentReq();
             }
             else if (button == jbExportDataToSwapServices) {
                 actionExportDataToSwapServices();

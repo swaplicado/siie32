@@ -20,7 +20,7 @@ import sa.lib.grid.SGridRow;
 
 /**
  *
- * @author Edwin Carmona
+ * @author Edwin Carmona, Rodrigo Ayala
  */
 public class SMaterialRequestEntryRow implements SGridRow {
     
@@ -87,7 +87,7 @@ public class SMaterialRequestEntryRow implements SGridRow {
         SDataUnit unit = item.getDbmsDataUnit();
         
         msAuxItemCode = item.getKey();
-        msAuxItemName = item.getName();
+        msAuxItemName = item.getItem();
         msAuxUnitCode = unit.getSymbol();
         msAuxPartNum = item.getPartNumber();
         mbAuxBulk = item.getIsBulk();

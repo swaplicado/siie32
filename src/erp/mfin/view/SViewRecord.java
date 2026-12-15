@@ -34,7 +34,7 @@ import sa.gui.util.SUtilConsts;
 
 /**
  *
- * @author Sergio Flores, Edwin Carmona, Isabel Servín, Sergio Flores
+ * @author Sergio Flores, Edwin Carmona, Isabel Servín, Sergio Flores, Rodrigo Ayala
  */
 public class SViewRecord extends erp.lib.table.STableTab implements java.awt.event.ActionListener {
 
@@ -46,6 +46,7 @@ public class SViewRecord extends erp.lib.table.STableTab implements java.awt.eve
     private javax.swing.JButton jbGetXml;
     private javax.swing.JButton jbShowDirectCfd;
     private javax.swing.JButton jbShowIndirectCfd;
+    private javax.swing.JButton mjbEditDate;
     private erp.lib.table.STabFilterDeleted moTabFilterDeleted;
     private erp.lib.table.STabFilterDatePeriod moTabFilterDatePeriod;
     private erp.mfin.view.SPanelFilterRecordType moPanelFilterRecordType;
@@ -103,6 +104,11 @@ public class SViewRecord extends erp.lib.table.STableTab implements java.awt.eve
         jbShowIndirectCfd.setToolTipText("Mostrar los CFDI indirectos");
         jbShowIndirectCfd.addActionListener(this);
         
+        mjbEditDate = new JButton(miClient.getImageIcon(SLibConstants.ICON_GUI_CAL));
+        mjbEditDate.setPreferredSize(new Dimension(23, 23));
+        mjbEditDate.setToolTipText("Modificar fecha de póliza");
+        mjbEditDate.addActionListener(this);
+        
         moTabFilterDeleted = new STabFilterDeleted(this);
         moTabFilterDatePeriod = new STabFilterDatePeriod(miClient, this, SLibConstants.GUI_DATE_AS_YEAR_MONTH);
         moPanelFilterRecordType = new SPanelFilterRecordType(miClient, this);
@@ -125,6 +131,8 @@ public class SViewRecord extends erp.lib.table.STableTab implements java.awt.eve
         addTaskBarUpperComponent(jbGetXml);
         addTaskBarUpperComponent(jbShowDirectCfd);
         addTaskBarUpperComponent(jbShowIndirectCfd);
+        addTaskBarUpperSeparator();
+        addTaskBarUpperComponent(mjbEditDate);
 
         STableField[] aoKeyFields = new STableField[5];
         STableColumn[] aoTableColumns = new STableColumn[28];
@@ -400,6 +408,100 @@ public class SViewRecord extends erp.lib.table.STableTab implements java.awt.eve
             }
         }
     }
+    
+    /**
+     * Obtiene los documentos vinculados a la póliza contable.
+     * @param record Póliza contable.
+     * @return Documentos vinculados, uno por renglón (tipo, folio y fecha); vacío si no hay ninguno.
+     * @throws Exception
+     */
+    private String getLinkedDpsNumbers(final SDataRecord record) throws Exception {
+        String numbers = "";
+        String sql = "SELECT t.code, CONCAT(d.num_ser, IF(LENGTH(d.num_ser) = 0, '', '-'), d.num) AS f_num, d.dt " +
+                "FROM trn_dps_rec AS dr " +
+                "INNER JOIN trn_dps AS d ON d.id_year = dr.id_dps_year AND d.id_doc = dr.id_dps_doc " +
+                "INNER JOIN erp.trnu_tp_dps AS t ON t.id_ct_dps = d.fid_ct_dps AND t.id_cl_dps = d.fid_cl_dps AND t.id_tp_dps = d.fid_tp_dps " +
+                "WHERE NOT d.b_del AND dr.fid_rec_year = " + record.getPkYearId() + " AND dr.fid_rec_per = " + record.getPkPeriodId() + " AND " +
+                "dr.fid_rec_bkc = " + record.getPkBookkeepingCenterId() + " AND dr.fid_rec_tp_rec = '" + record.getPkRecordTypeId() + "' AND " +
+                "dr.fid_rec_num = " + record.getPkNumberId() + " " +
+                "ORDER BY t.code, d.num_ser, d.num ";
+
+        try (java.sql.Statement statement = miClient.getSession().getDatabase().getConnection().createStatement();
+                java.sql.ResultSet resultSet = statement.executeQuery(sql)) {
+            while (resultSet.next()) {
+                numbers += "- " + resultSet.getString("t.code") + " " + resultSet.getString("f_num") +
+                        " (" + miClient.getSessionXXX().getFormatters().getDateFormat().format(resultSet.getDate("d.dt")) + ")\n";
+            }
+        }
+
+        return numbers;
+    }
+
+    private void actionEditDate() {
+        if (mjbEditDate.isEnabled()) {
+            if (moTablePane.getSelectedTableRow() == null || moTablePane.getSelectedTableRow().getIsSummary()) {
+                miClient.showMsgBoxInformation(SLibConstants.MSG_ERR_GUI_ROW_UNDEF);
+            }
+            else {
+                SDataRecord record = (SDataRecord) SDataUtilities.readRegistry(
+                        miClient, SDataConstants.FIN_REC, moTablePane.getSelectedTableRow().getPrimaryKey(), SLibConstants.EXEC_MODE_SILENT);
+
+                if (record.getIsDeleted()) {
+                    miClient.showMsgBoxWarning(SLibConstants.MSG_ERR_GUI_REG_ALREADY_DELETE);
+                }
+                else if (!SDataUtilities.isPeriodOpen(miClient, record.getDate())) {
+                    miClient.showMsgBoxWarning(SLibConstants.MSG_ERR_GUI_PER_CLOSE);
+                    return;
+                }
+                else {
+                    // Advertir si la póliza está vinculada a documentos (facturas, notas de crédito, etc.):
+                    try {
+                        String dpsNumbers = getLinkedDpsNumbers(record);
+
+                        if (!dpsNumbers.isEmpty() && miClient.showMsgBoxConfirm(
+                                "La póliza contable está vinculada a los siguientes documentos:\n" + dpsNumbers +
+                                "\nLa fecha de estos documentos no se modificará y será distinta a la de la póliza.\n" +
+                                SLibConstants.MSG_CNF_MSG_CONT) != JOptionPane.YES_OPTION) {
+                            return;
+                        }
+                    }
+                    catch (Exception e) {
+                        SLibUtilities.renderException(this, e);
+                        return;
+                    }
+
+                    miClient.getGuiDatePickerXXX().formReset();
+                    miClient.getGuiDatePickerXXX().setTitle("Seleccione nueva fecha");
+                    miClient.getGuiDatePickerXXX().setDate(record.getDate());
+                    miClient.getGuiDatePickerXXX().setVisible(true);
+
+                    if (miClient.getGuiDatePickerXXX().getFormResult() == SLibConstants.FORM_RESULT_OK) {
+                        java.util.Date newDate = miClient.getGuiDatePickerXXX().getGuiDate();
+
+                        // Validar que siga abierta la fecha de la poliza:
+                        if (!SDataUtilities.isPeriodOpen(miClient, record.getDate())) {
+                            miClient.showMsgBoxWarning(SLibConstants.MSG_ERR_GUI_PER_CLOSE_NOW);
+                            return;
+                        }
+                        // Validar que la nueva fecha pertenezca al mismo mes de la póliza:
+                        if (!erp.lib.SLibTimeUtilities.isBelongingToPeriod(newDate, record.getPkYearId(), record.getPkPeriodId())) {
+                            miClient.showMsgBoxWarning(SLibConstants.MSG_ERR_GUI_PER_NEW_DATE_REC);
+                        }
+                        else if (!newDate.equals(record.getDate())) {
+                            try {
+                                record.setFkUserEditId(miClient.getSession().getUser().getPkUserId());
+                                record.saveField(miClient.getSession().getDatabase().getConnection(), SDataRecord.FIELD_DATE, newDate);
+                                populateTable();
+                            }
+                            catch (Exception e) {
+                                SLibUtilities.renderException(this, e);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     @Override
     public void createSqlQuery() {
@@ -503,6 +605,9 @@ public class SViewRecord extends erp.lib.table.STableTab implements java.awt.eve
             }
             else if (button == jbShowIndirectCfd) {
                 actionShowIndirectCfd();
+            }
+            else if (button == mjbEditDate) {
+                actionEditDate();
             }
         }
     }

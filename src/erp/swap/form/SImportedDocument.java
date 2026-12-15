@@ -23,6 +23,7 @@ import erp.mod.SModSysConsts;
 import erp.mod.cfg.db.SDbFunctionalSubArea;
 import erp.mod.fin.db.SDbPayment;
 import erp.mod.fin.db.SDbPaymentEntry;
+import erp.mod.fin.utils.SPaymentUtils;
 import erp.mod.trn.db.SDbSwapDataProcessing;
 import erp.mtrn.data.SDataCfd;
 import erp.mtrn.data.SDataDps;
@@ -54,7 +55,7 @@ import sa.lib.gui.SGuiSession;
 
 /**
  * In-memory document (purchase invoice or credit note) received from SWAP Services.
- * @author Sergio Flores
+ * @author Sergio Flores, Rodrigo Ayala
  */
 public class SImportedDocument implements SGridRow, Serializable, Comparable<SImportedDocument> {
     
@@ -660,7 +661,7 @@ public class SImportedDocument implements SGridRow, Serializable, Comparable<SIm
                 payment.setNotes(!RequiredPaymentNotes.isEmpty() ? RequiredPaymentNotes : "-"); // "-" means no comments
                 payment.setNotesAuthorization(!Description.isEmpty() ? Description : "-"); // "-" means no comments
                 payment.setNotesAuthorizationFlow("");
-                payment.setReceiptPaymentRequired(dps.getFkPaymentTypeId() == SDataConstantsSys.TRNS_TP_PAY_CREDIT);
+                payment.setReceiptPaymentRequired(SPaymentUtils.isDpsReceiptPaymentRequired(session.getStatement(), isBizPartnerDomestic(session.getClient()), dps.getPkYearId(), dps.getPkDocId())); // requiere CRP sólo si el beneficiario es nacional y el CFDI es PPD
                 payment.setRescheduled(false);
                 payment.setExecutedManually(false);
                 payment.setDeleted(false);

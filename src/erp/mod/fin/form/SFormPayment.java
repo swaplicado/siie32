@@ -57,7 +57,7 @@ import sa.lib.gui.bean.SBeanForm;
 
 /**
  *
- * @author Isabel Servín, Sergio Flores, Edwin Carmona
+ * @author Isabel Servín, Sergio Flores, Edwin Carmona, Rodrigo Ayala
  */
 public class SFormPayment extends SBeanForm implements ActionListener, ItemListener, FocusListener {
     
@@ -665,8 +665,9 @@ public class SFormPayment extends SBeanForm implements ActionListener, ItemListe
             return false;
         }
 
+        // Requiere CRP si el CFDI del documento es PPD; sin CFDI, si el documento es a crédito (crédito = PPD, contado = PUE):
         if (moDps.getDbmsDataDpsCfd() != null) {
-            return moDps.getDbmsDataDpsCfd().getPaymentMethod().equalsIgnoreCase("PPD");
+            return DCfdi40Catalogs.MDP_PPD.equalsIgnoreCase(moDps.getDbmsDataDpsCfd().getPaymentMethod());
         }
 
         return moDps.getFkPaymentTypeId() == SModSysConsts.TRNS_TP_PAY_CREDIT;
@@ -725,6 +726,12 @@ public class SFormPayment extends SBeanForm implements ActionListener, ItemListe
 
     private void actionDpsPicker() {
         if (jbDpsPicker.isEnabled()) {
+            if (moKeyBeneficiary.getSelectedIndex() <= 0) {
+                miClient.showMsgBoxInformation(SGuiConsts.ERR_MSG_FIELD_REQ + "'" + moKeyBeneficiary.getFieldName() + "'.");
+                moKeyBeneficiary.requestFocusInWindow();
+                return;
+            }
+
             int year = SLibTimeUtils.digestYear(moDateApplication.getValue())[0];
             Object[] filterKey = new Object[] { year, SDataConstantsSys.TRNS_CL_DPS_PUR_DOC, moKeyBeneficiary.getValue(), 0, miClient.getSession().getUser().getPkUserId() };
                 

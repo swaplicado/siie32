@@ -6,12 +6,14 @@
 package erp.mod.fin.form;
 
 import erp.client.SClientInterface;
+import erp.data.SDataUtilities;
 import erp.mod.SModConsts;
 import erp.mod.fin.db.SDbPayment;
 import erp.mod.fin.db.SDbPaymentEntry;
 import erp.mod.fin.db.SFinUtils;
 import erp.mtrn.data.SDataDps;
 import erp.mtrn.form.SPanelDps;
+import erp.swap.form.SDocumentUtils;
 import java.awt.BorderLayout;
 import java.util.Date;
 import java.util.HashMap;
@@ -30,7 +32,7 @@ import sa.lib.gui.bean.SBeanFormDialog;
 
 /**
  *
- * @author Isabel Servín, Adrián Avilés, Sergio Flores, Claudio Peña, Edwin Carmona
+ * @author Isabel Servín, Adrián Avilés, Sergio Flores, Claudio Peña, Edwin Carmona, Rodrigo Ayala
  */
 public class SDialogPaymentChangeStatus extends SBeanFormDialog {
     
@@ -39,7 +41,7 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
     public static final int CASE_CHANGE_CURRENCY = 3; // payment must be scheduled
     public static final int CASE_MARK_AS_PAID = 4; // payment must be scheduled
     public static final int CASE_CHANGE_BANK_ACCOUNT = 5; // payment must be operated
-    public static final int CASE_CHANGE_EXEC_DATE = 6; // only change execution date
+    public static final int CASE_CHANGE_EXEC_DATE_OR_PAY = 6; // change execution date or pay
     
     public final static int VALUE_PAYMENT = 1;
     public final static int VALUE_DATE = 2;
@@ -57,6 +59,7 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
     private int mnFormCase;
     private HashMap<Integer, Date> moLastPaymentDaysMap;
     private double mdOriginalPaymentCy;
+    private double mdAuthorizedPaymentCy;
     private Date moOriginalPaymentDate;
     private boolean mbIsAdvancePayment;
     
@@ -448,13 +451,13 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
     public void setFormCase(int formCase) throws Exception {
         switch (formCase) {
             case CASE_REACTIVATE: // payment is rejected
-                setTitle("Cambio de fecha requerida");
+                setTitle("Reactivación de solicitud de pago");
                 jlPaymentCy.setText("Monto a pagar:"); // to show amount
                 jlDateNewDate.setText("Fecha requerida:*"); // to get a new date
                 break;
                 
             case CASE_RESCHEDULE: // payment is scheduled
-                setTitle("Cambio de fecha programada");
+                setTitle("Reprogramación de solicitud de pago");
                 jlPaymentCy.setText("Monto a pagar:"); // to show amount
                 jlDateNewDate.setText("Fecha programada:*"); // to get a new date
                 break;
@@ -477,10 +480,10 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
                 jlDateNewDate.setText("Fecha de pago:*"); // to get a new date
                 break;
                 
-            case CASE_CHANGE_EXEC_DATE: // payment is operated
-                setTitle("Cambio de fecha de ejecución");
+            case CASE_CHANGE_EXEC_DATE_OR_PAY: // payment is operated
+                setTitle("Cambio de fecha de operación o monto pagado");
                 jlPaymentCy.setText("Monto pagado:"); // to show amount
-                jlDateNewDate.setText("Fecha ejecución:*"); // to get a new date
+                jlDateNewDate.setText("Fecha operación:*"); // to get a new date
                 break;
                 
             default:
@@ -533,6 +536,7 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
         
         SDbPaymentEntry singleEntry = moRegistry.getSingleEntry();
         mdOriginalPaymentCy = singleEntry.getDestinyPaymentApplicationEntryCy();
+        mdAuthorizedPaymentCy = singleEntry.getDestinyPaymentApplicationEntryCy();
         moOriginalPaymentDate = moRegistry.getDateApplication();
         mbIsAdvancePayment = singleEntry.getEntryType().equals(SDbPaymentEntry.TYPE_ADVANCE);
         
@@ -589,8 +593,9 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
                 enableRecPayReq = true;
                 break;
                 
-            case CASE_CHANGE_EXEC_DATE:
+            case CASE_CHANGE_EXEC_DATE_OR_PAY:
                 changingExecDate = true;
+                mdOriginalPaymentCy = singleEntry.getDestinyPaymentEntryCy(); // the paid amount, to detect changes (the limit is the authorized amount)
                 moDateNewDate.setValue(moRegistry.getDateExecution_n());
                 enableRecPayReq = true;
                 break;
@@ -599,7 +604,7 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
                 throw new UnsupportedOperationException(SLibConsts.ERR_MSG_OPTION_UNKNOWN + "(Caso: " + mnFormCase + ")");
         }
         
-        if (markingAsPaid) {
+        if (markingAsPaid || changingExecDate) {
             moCurPaymentCy.getField().setValue(singleEntry.getDestinyPaymentEntryCy());
         }
         else {
@@ -621,7 +626,7 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
         moPanelDps.setDps(moDps, moDps == null ? null : miClient.getSession().getSystemDate());
 
 //        moCurPaymentCy.setEditable(markingAsPaid);
-        moCurPaymentCy.setEditable(markingAsPaid || rescheduling);
+        moCurPaymentCy.setEditable(markingAsPaid || rescheduling || changingExecDate);
         moDateNewDate.setEditable((!changingCurrency && !changingAccountBank) || changingExecDate);
         moKeyCurrency.setEditable(rescheduling || changingCurrency);
         moKeyPaymentBank.setEditable(markingAsPaid || changingAccountBank);
@@ -630,7 +635,8 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
         moTextNotes.setEditable(reactivating || rescheduling || changingExecDate);
         moTextNotesAuthorization.setEditable(reactivating);
         moBooleanReceiptPaymentReq.setEditable(enableRecPayReq && mbIsAdvancePayment);
-        
+        moBooleanReceiptPaymentReq.setToolTipText(mbIsAdvancePayment ? null : "Sólo disponible para anticipos");
+
         moBooleanReceiptPaymentReq.setValue(moRegistry.isReceiptPaymentRequired());
         
         addAllListeners();
@@ -641,13 +647,33 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
         return null;
     }
 
+    /**
+     * Validate that exchange rate of entry's currency exists at new date, needed to recompute payment.
+     * @param validation Validation to set message and component on failure.
+     * @return <code>true</code> if exchange rate is available.
+     */
+    private boolean validateExchangeRate(final SGuiValidation validation) {
+        boolean valid = true;
+
+        try {
+            SDocumentUtils.getExchangeRate(miClient.getSession(), moRegistry.getChildEntries().get(0).getFkEntryCurrencyId(), moDateNewDate.getValue());
+        }
+        catch (Exception e) {
+            validation.setMessage(e.getMessage());
+            validation.setComponent(moDateNewDate.getComponent());
+            valid = false;
+        }
+
+        return valid;
+    }
+
     @Override
     public SGuiValidation validateForm() {
         SGuiValidation validation = moFields.validateFields();
                 
         if (validation.isValid() && moDateNewDate.getValue() != null) {
             if (moDateNewDate.getValue().before(moOriginalPaymentDate)) {
-                validation.setMessage("La fecha programada no puede ser anterior a la fecha del pago: " + SLibUtils.DateFormatDate.format(moOriginalPaymentDate) + ".");
+                validation.setMessage("El valor del campo '" + moDateNewDate.getFieldName() + "' no puede ser anterior a la fecha del pago: " + SLibUtils.DateFormatDate.format(moOriginalPaymentDate) + ".");
                 validation.setComponent(moDateNewDate.getComponent());
             }
         }
@@ -676,6 +702,16 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
             if (validation.isValid()) {
                 switch (mnFormCase) {
                       case CASE_REACTIVATE:
+                        if (moCurPaymentCy.getField().getValue() > mdOriginalPaymentCy) {
+                            validation.setMessage("El monto a pagar no puede ser mayor al monto original.");
+                            validation.setComponent(moCurPaymentCy.getField().getComponent());
+                            break;
+                        }
+
+                        if (!validateExchangeRate(validation)) {
+                            break;
+                        }
+
                         int paymentYear = SLibTimeUtils.digestYear(moDateNewDate.getValue())[0];
                         Date lastPaymentDay = moLastPaymentDaysMap.get(paymentYear);
                         
@@ -692,6 +728,10 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
                         if (moCurPaymentCy.getField().getValue() > mdOriginalPaymentCy) {
                             validation.setMessage("El monto a pagar no puede ser mayor al monto original.");
                             validation.setComponent(moCurPaymentCy.getField().getComponent());
+                            break;
+                        }
+
+                        if (!validateExchangeRate(validation)) {
                             break;
                         }
 
@@ -759,10 +799,44 @@ public class SDialogPaymentChangeStatus extends SBeanFormDialog {
                         
                         break;
 
-                    case CASE_CHANGE_EXEC_DATE:
+                    case CASE_CHANGE_EXEC_DATE_OR_PAY:
                         if (moDateNewDate.getValue() == null) {
                             validation.setMessage(SGuiConsts.ERR_MSG_FIELD_REQ + "'" + moDateNewDate.getFieldName() + "'.");
                             validation.setComponent(moDateNewDate.getComponent());
+                        }
+                        else if (moCurPaymentCy.getField().getValue() <= 0) {
+                            validation.setMessage("El valor del campo '" + moCurPaymentCy.getField().getFieldName() + "' debe ser mayor a cero.");
+                            validation.setComponent(moCurPaymentCy.getField().getComponent());
+                        }
+                        else if (SLibUtils.roundAmount(moCurPaymentCy.getField().getValue()) > SLibUtils.roundAmount(mdAuthorizedPaymentCy)) {
+                            validation.setMessage("El monto pagado no puede ser mayor al monto autorizado: "
+                                    + "$" + SLibUtils.getDecimalFormatAmount().format(mdAuthorizedPaymentCy) + " " + miClient.getSession().getSessionCustom().getCurrencyCode(moCurPaymentCy.getCurrencyKey()) + ".");
+                            validation.setComponent(moCurPaymentCy.getField().getComponent());
+                        }
+                        else if (SLibUtils.compareAmount(mdOriginalPaymentCy, moCurPaymentCy.getField().getValue())
+                                && moRegistry.getDateExecution_n() != null && SLibTimeUtils.isSameDate(moDateNewDate.getValue(), moRegistry.getDateExecution_n())
+                                && moBooleanReceiptPaymentReq.getValue() == moRegistry.isReceiptPaymentRequired()) {
+                            validation.setMessage("No se modificó ningún campo: '" + moDateNewDate.getFieldName() + "'"
+                                    + (moBooleanReceiptPaymentReq.isEditable()
+                                        ? ", '" + moCurPaymentCy.getField().getFieldName() + "' ni '" + moBooleanReceiptPaymentReq.getText() + "'."
+                                        : " ni '" + moCurPaymentCy.getField().getFieldName() + "'."));
+                            validation.setComponent(moDateNewDate.getComponent());
+                        }
+                        else if (!SDataUtilities.isPeriodOpen((SClientInterface) miClient, moDateNewDate.getValue())) {
+                            validation.setMessage("El período contable de la nueva fecha del campo '" + moDateNewDate.getFieldName() + "' ("
+                                    + SLibUtils.DateFormatDate.format(moDateNewDate.getValue()) + ") está cerrado.");
+                            validation.setComponent(moDateNewDate.getComponent());
+                        }
+                        else if (!SLibUtils.compareAmount(mdOriginalPaymentCy, moCurPaymentCy.getField().getValue())) {
+                            String confirm = "¿Está seguro que el valor del campo '" + moCurPaymentCy.getField().getFieldName() + "' haya cambiado de "
+                                    + "$" + SLibUtils.getDecimalFormatAmount().format(mdOriginalPaymentCy) + " " + miClient.getSession().getSessionCustom().getCurrencyCode(moCurPaymentCy.getCurrencyKey()) + " a "
+                                    + "$" + SLibUtils.getDecimalFormatAmount().format(moCurPaymentCy.getField().getValue()) + " " + miClient.getSession().getSessionCustom().getCurrencyCode(moCurPaymentCy.getCurrencyKey()) + "?\n"
+                                    + "Se ajustarán tanto el monto de la solicitud de pago como el del pago.";
+
+                            if (miClient.showMsgBoxConfirm(confirm) != JOptionPane.YES_OPTION) {
+                                validation.setMessage("Se canceló el guardado de los cambios.");
+                                validation.setComponent(moCurPaymentCy.getField().getComponent());
+                            }
                         }
                         break;
 

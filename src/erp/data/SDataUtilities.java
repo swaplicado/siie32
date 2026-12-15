@@ -3825,11 +3825,10 @@ public abstract class SDataUtilities {
     }
     
     public static int updateDpsDateAndCfdUse(erp.client.SClientInterface client, int nPkYearId, int nPkDocId, java.util.Date dpsDate, String dpsCfdUse) throws java.lang.Exception {
-        Statement oStatement;
+        Statement oStatement = client.getSession().getStatement();
         int mnLastDbActionResult;
-        
+
         try {
-            oStatement = client.getSession().getStatement();
             // Iniciar transacción
             oStatement.execute("START TRANSACTION");
 
@@ -3838,7 +3837,7 @@ public abstract class SDataUtilities {
                 "SET dt = '" + client.getSessionXXX().getFormatters().getDbmsDateFormat().format(dpsDate) + "',\n" +
                 "    dt_doc = '" + client.getSessionXXX().getFormatters().getDbmsDateFormat().format(dpsDate) + "',\n" +
                 "    ts_edit = NOW(),\n" +
-                "    fid_usr_new = " + client.getSession().getUser().getPkUserId() + "\n" +
+                "    fid_usr_edit = " + client.getSession().getUser().getPkUserId() + "\n" +
                 "WHERE id_year = " + nPkYearId + "\n" +
                 "  AND id_doc = " + nPkDocId;
 
@@ -3857,9 +3856,17 @@ public abstract class SDataUtilities {
             mnLastDbActionResult = SLibConstants.DB_ACTION_ANNUL_OK;
         }
         catch (SQLException e) {
-            mnLastDbActionResult = SLibConstants.DB_ACTION_SAVE_ERROR;
+            // Revertir la transacción para no dejarla abierta en la conexión compartida de la sesión:
+            try {
+                oStatement.execute("ROLLBACK");
+            }
+            catch (SQLException eRollback) {
+                SLibUtilities.printOutException(SDataUtilities.class.getName(), eRollback);
+            }
+
+            throw e;
         }
-        
+
         return mnLastDbActionResult;
     }
 }

@@ -1,5 +1,7 @@
 package erp.mod.fin.utils;
 
+import cfd.ver40.DCfdi40Catalogs;
+import erp.SClientUtils;
 import erp.client.SClientInterface;
 import erp.data.SDataConstantsSys;
 import erp.data.SDataUtilities;
@@ -19,18 +21,104 @@ import java.sql.Statement;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.swing.JOptionPane;
 import sa.lib.SLibConsts;
+import sa.lib.SLibTimeUtils;
 import sa.lib.SLibUtils;
 import sa.lib.gui.SGuiConsts;
+import sa.lib.gui.SGuiSession;
 
 /**
  * Utilidades para la consulta y mapeo de pagos del módulo financiero.
  *
- * @author Edwin Carmona
+ * @author Edwin Carmona, Rodrigo Ayala
  */
 public class SPaymentUtils {
     
     public static final String SUGGESTION_SPEED_UP = "\nIMPORTANTE:\nSi urge acelerar la actualización de esta modificación, haga clic en el botón ";
+
+    /** Atributo MetodoPago del nodo cfdi:Comprobante (CFDI 3.3 y 4.0). */
+    private static final Pattern PATTERN_XML_PAY_METHOD = Pattern.compile("\\bMetodoPago\\s*=\\s*\"([^\"]*)\"");
+
+    /**
+     * Indica si el método de pago del documento es PPD (Pago en Parcialidades o Diferido).
+     * El método de pago se obtiene, en este orden de prioridad:
+     * <ol>
+     * <li>del CFDI emitido del documento (<code>trn_dps_cfd.pay_met</code>), si no está vacío;</li>
+     * <li>del atributo <code>MetodoPago</code> del XML del CFDI asociado al documento (p. ej., CFDI de proveedor en compras), si existe y no está vacío;</li>
+     * <li>del tipo de pago del documento: crédito = PPD, contado = PUE.</li>
+     * </ol>
+     *
+     * @param statement statement de la sesión (sólo se usa para obtener la conexión)
+     * @param dpsYearId año del documento
+     * @param dpsDocId ID del documento
+     * @return <code>true</code> si el método de pago del documento es PPD
+     * @throws Exception si ocurre un error en la consulta SQL
+     */
+    public static boolean isDpsPaymentMethodPpd(final Statement statement, final int dpsYearId, final int dpsDocId) throws Exception {
+        Connection connection = statement.getConnection();
+        String sql = "SELECT d.fid_tp_pay, c.pay_met, xc.doc_xml "
+                + "FROM " + SModConsts.TablesMap.get(SModConsts.TRN_DPS) + " AS d "
+                + "LEFT OUTER JOIN " + SModConsts.TablesMap.get(SModConsts.TRN_DPS_CFD) + " AS c ON c.id_year = d.id_year AND c.id_doc = d.id_doc "
+                + "LEFT OUTER JOIN " + SClientUtils.getComplementaryDbName(connection) + "." + SModConsts.TablesMap.get(SModConsts.TRN_CFD) + " AS xc ON xc.id_cfd = ("
+                + "SELECT MAX(x.id_cfd) FROM " + SModConsts.TablesMap.get(SModConsts.TRN_CFD) + " AS x "
+                + "WHERE x.fid_dps_year_n = d.id_year AND x.fid_dps_doc_n = d.id_doc) "
+                + "WHERE d.id_year = " + dpsYearId + " AND d.id_doc = " + dpsDocId + ";";
+
+        try (Statement statementAux = connection.createStatement();
+                ResultSet resultSet = statementAux.executeQuery(sql)) {
+            if (!resultSet.next()) {
+                return false;
+            }
+
+            String paymentMethod = resultSet.getString("c.pay_met"); // CFDI emitido
+
+            if (paymentMethod == null || paymentMethod.trim().isEmpty()) {
+                paymentMethod = getXmlPaymentMethod(resultSet.getString("xc.doc_xml")); // XML del CFDI (p. ej., de proveedor)
+            }
+
+            if (paymentMethod != null && !paymentMethod.trim().isEmpty()) {
+                return DCfdi40Catalogs.MDP_PPD.equalsIgnoreCase(paymentMethod.trim());
+            }
+
+            return resultSet.getInt("d.fid_tp_pay") == SModSysConsts.TRNS_TP_PAY_CREDIT; // sin método de pago: crédito = PPD, contado = PUE
+        }
+    }
+
+    /**
+     * Indica si el pago de un documento requiere complemento de pago (CRP):
+     * sólo si el beneficiario es nacional (los extranjeros no emiten CFDI ni CRP) y el método de pago del documento es PPD.
+     *
+     * @param statement statement de la sesión (sólo se usa para obtener la conexión)
+     * @param isBizPartnerDomestic indica si el beneficiario es nacional
+     * @param dpsYearId año del documento
+     * @param dpsDocId ID del documento
+     * @return <code>true</code> si el pago del documento requiere CRP
+     * @throws Exception si ocurre un error en la consulta SQL
+     */
+    public static boolean isDpsReceiptPaymentRequired(final Statement statement, final boolean isBizPartnerDomestic, final int dpsYearId, final int dpsDocId) throws Exception {
+        return isBizPartnerDomestic && isDpsPaymentMethodPpd(statement, dpsYearId, dpsDocId);
+    }
+
+    /**
+     * Obtiene el atributo <code>MetodoPago</code> del XML de un CFDI.
+     *
+     * @param xml XML del CFDI (puede ser <code>null</code>)
+     * @return método de pago, o <code>null</code> si el XML no lo contiene
+     */
+    private static String getXmlPaymentMethod(final String xml) {
+        if (xml != null && !xml.isEmpty()) {
+            Matcher matcher = PATTERN_XML_PAY_METHOD.matcher(xml);
+
+            if (matcher.find()) {
+                return matcher.group(1);
+            }
+        }
+
+        return null;
+    }
 
     /**
      * Mapea una fila del {@link ResultSet} a un objeto {@link SRowPayments}.
@@ -331,7 +419,7 @@ public class SPaymentUtils {
                     + "        fin_pay AS p "
                     + "    INNER JOIN fin_pay_ety AS pe ON p.id_pay = pe.id_pay "
                     + "    WHERE "
-                    + "        NOT p.b_del AND p.pay_tp = 'R' "
+                    + "        NOT p.b_del AND NOT p.b_exec_man AND p.pay_tp = '" + SDbPayment.TYPE_REQUEST + "' "
                     + "            AND p.fk_st_pay NOT IN ("
                     + "   " + SModSysConsts.FINS_ST_PAY_CANC_P + ", "
                     + "   " + SModSysConsts.FINS_ST_PAY_CANC + ") "
@@ -372,7 +460,7 @@ public class SPaymentUtils {
                     + "        INNER JOIN "
                     + "    fin_lay_bank AS l ON pl.id_lay_bank = l.id_lay_bank "
                     + "WHERE "
-                    + "    p.b_del = 0 AND p.pay_tp = 'P' "
+                    + "    p.b_del = 0 AND p.pay_tp = '" + SDbPayment.TYPE_PAYMENT + "' "
                     + "        AND p.fk_st_pay NOT IN ("
                     + "   " + SModSysConsts.FINS_ST_PAY_CANC_P + ", "
                     + "   " + SModSysConsts.FINS_ST_PAY_CANC + ") "
@@ -711,6 +799,27 @@ public class SPaymentUtils {
     }
 
     /**
+     * Recalcula los montos a la solicitud del pago a partir del monto requerido en la moneda de la partida, con el tipo de cambio de la fecha indicada.
+     * También marca las partidas para que se guarden.
+     * @param session Sesión GUI.
+     * @param payment Solicitud de pago.
+     * @param entry Partida única de la solicitud de pago.
+     * @param amount Monto requerido en la moneda de la partida.
+     * @param date Fecha para el tipo de cambio (fecha requerida o fecha programada).
+     * @throws Exception
+     */
+    private static void recomputePaymentAtApplication(final SGuiSession session, final SDbPayment payment, final SDbPaymentEntry entry, final double amount, final Date date) throws Exception {
+        int entryCurrencyId = entry.getFkEntryCurrencyId(); // la moneda requerida es la moneda de la partida (del adeudo)
+        boolean isLocalEntryCurrency = session.getSessionCustom().isLocalCurrency(new int[] { entryCurrencyId });
+        boolean isLocalPaymentCurrency = session.getSessionCustom().isLocalCurrency(new int[] { payment.getFkCurrencyId() }); // la moneda de pago pudo haberse cambiado justo antes
+        boolean isRequiredPaymentLoc = !isLocalEntryCurrency && isLocalPaymentCurrency; // adeudo en moneda extranjera pagado en moneda local
+        double exchangeRate = SDocumentUtils.getExchangeRate(session, entryCurrencyId, date);
+
+        payment.setAuxReloadEntries(true);
+        payment.processPaymentAtApplication(session, amount, entryCurrencyId, exchangeRate, isRequiredPaymentLoc, entry.getDocInstallment(), entry.getDocBalancePreviousCy());
+    }
+
+    /**
      * Reprograma o reactiva una solicitud de pago desde la vista de pagos ({@code SViewPayment}).
      * <p>
      * Aplica a pagos con estatus <em>rechazado</em> ({@code FINS_ST_PAY_REJC}) o
@@ -766,6 +875,11 @@ public class SPaymentUtils {
                             oPayment.changePaymentCurrency(miClient.getSession(), newCurrencyId);
                         }
 
+                        // Recalcular los montos a la solicitud con la nueva fecha requerida (también se guardan las partidas):
+                        recomputePaymentAtApplication(miClient.getSession(), oPayment, oSingleEntry,
+                                (double) oDialogPaymentChangeStatus.getValue(SDialogPaymentChangeStatus.VALUE_PAYMENT),
+                                (Date) oDialogPaymentChangeStatus.getValue(SDialogPaymentChangeStatus.VALUE_DATE));
+
                         // complete reschedule:
                         oPayment.setFkStatusPaymentId(SModSysConsts.FINS_ST_PAY_NEW);
                         oPayment.setDateRequired((Date) oDialogPaymentChangeStatus.getValue(SDialogPaymentChangeStatus.VALUE_DATE));
@@ -792,18 +906,10 @@ public class SPaymentUtils {
                             }
                         }
                         if (formCase == SDialogPaymentChangeStatus.CASE_RESCHEDULE) {
-                            Date date = (Date) oDialogPaymentChangeStatus.getValue(SDialogPaymentChangeStatus.VALUE_DATE);
-                            double exchangeRate = SDocumentUtils.getExchangeRate(miClient.getSession(), oPayment.getFkCurrencyId(), date);
-                            double amount = (double) oDialogPaymentChangeStatus.getValue(SDialogPaymentChangeStatus.VALUE_PAYMENT);
-                            
-                            oPayment.setAuxReloadEntries(true);
-                            oPayment.processPaymentAtApplication(miClient.getSession(), 
-                                                                amount, 
-                                                                oPayment.getFkCurrencyId(), 
-                                                                exchangeRate, 
-                                                                oPayment.isReceiptPaymentRequired(), 
-                                                                oSingleEntry.getDocInstallment(), 
-                                                                oSingleEntry.getDocBalancePreviousCy());
+                            // Recalcular los montos a la solicitud con la nueva fecha programada (también se guardan las partidas):
+                            recomputePaymentAtApplication(miClient.getSession(), oPayment, oSingleEntry,
+                                    (double) oDialogPaymentChangeStatus.getValue(SDialogPaymentChangeStatus.VALUE_PAYMENT),
+                                    (Date) oDialogPaymentChangeStatus.getValue(SDialogPaymentChangeStatus.VALUE_DATE));
                         }
                         
                         // complete reschedule:
@@ -849,12 +955,31 @@ public class SPaymentUtils {
     }
 
     /**
-     * Reprograma la fecha de ejecución de una solicitud de pago ejecutada manualmente,
-     * desde la vista de estatus de pagos ({@code SViewPaymentStatus}).
+     * Verifica si la solicitud de pago (tipo "R") tiene pagos (tipo "P") vigentes asociados,
+     * es decir, si fue operada mediante un layout bancario.
+     *
+     * @param statement statement de la sesión (sólo se usa para obtener la conexión)
+     * @param paymentRequestId ID de la solicitud de pago
+     * @return <code>true</code> si existe al menos un pago tipo "P" no eliminado asociado a la solicitud
+     * @throws Exception si ocurre un error en la consulta SQL
+     */
+    public static boolean hasLinkedPayments(final Statement statement, final int paymentRequestId) throws Exception {
+        String sql = "SELECT COUNT(*) "
+                + "FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " AS p "
+                + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_ETY) + " AS pe ON pe.id_pay = p.id_pay "
+                + "WHERE NOT p.b_del AND p.pay_tp = '" + SDbPayment.TYPE_PAYMENT + "' AND pe.fk_pay_req_n = " + paymentRequestId + ";";
+
+        try (Statement statementAux = statement.getConnection().createStatement();
+                ResultSet resultSet = statementAux.executeQuery(sql)) {
+            return resultSet.next() && resultSet.getInt(1) > 0;
+        }
+    }
+
+    /**
+     * Ajusta la fecha de operación y/o baja el monto pagado de una solicitud de pago operada manualmente, desde la subvista de pagos operados.
      * <p>
-     * Aplica únicamente a pagos con estatus <em>ejecutado</em> ({@code FINS_ST_PAY_EXEC})
-     * que hayan sido ejecutados de forma manual. Abre el diálogo de cambio de estatus,
-     * recoge los datos del usuario y persiste los cambios.
+     * Aplica únicamente a pagos con estatus operado que hayan sido operados de forma manual ("Marcar como operado"), y que por lo tanto no tienen
+     * pagos tipo "P" ni pólizas generadas por layout bancario.
      * </p>
      *
      * @param miClient             cliente de sesión
@@ -876,18 +1001,41 @@ public class SPaymentUtils {
 
         if (status == SModSysConsts.FINS_ST_PAY_EXEC) {
             if (!payment.isExecutedManually()) {
-                miClient.showMsgBoxInformation("La solicitud de pago no fue ejecutada manualmente.\nEsta funcionalidad "
-                        + "está reservada solo para esos casos.");
+                miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' no fue operada manualmente.\n"
+                        + "Esta funcionalidad está reservada solo para esos casos.");
                 return;
             }
 
-            dialog.setFormCase(SDialogPaymentChangeStatus.CASE_CHANGE_EXEC_DATE);
+            if (hasLinkedPayments(miClient.getSession().getStatement(), payment.getPkPaymentId())) {
+                miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' tiene pagos asociados generados por layout bancario.\n"
+                        + "No se puede modificar su fecha de operación ni su monto pagado.");
+                return;
+            }
+
+            if (payment.getDateExecution_n() != null && !SDataUtilities.isPeriodOpen(miClient, payment.getDateExecution_n())) {
+                miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' tiene fecha de operación "
+                        + SLibUtils.DateFormatDate.format(payment.getDateExecution_n()) + ", cuyo período contable está cerrado.\n"
+                        + "No se puede modificar su fecha de operación ni su monto pagado.");
+                return;
+            }
+
+            dialog.setFormCase(SDialogPaymentChangeStatus.CASE_CHANGE_EXEC_DATE_OR_PAY);
             dialog.setRegistry(payment);
             dialog.setVisible(true);
 
             if (dialog.getFormResult() == SGuiConsts.FORM_RESULT_OK) {
+                Date newDate = (Date) dialog.getValue(SDialogPaymentChangeStatus.VALUE_DATE);
+                double newAmount = (double) dialog.getValue(SDialogPaymentChangeStatus.VALUE_PAYMENT);
+                boolean amountChanged = !SLibUtils.compareAmount(newAmount, singleEntry.getDestinyPaymentEntryCy());
+                boolean dateChanged = payment.getDateExecution_n() == null || !SLibTimeUtils.isSameDate(newDate, payment.getDateExecution_n());
+
                 payment.setAuxReloadEntries(false);
-                payment.setDateExecution_n((Date) dialog.getValue(SDialogPaymentChangeStatus.VALUE_DATE));
+
+                if (amountChanged || dateChanged) {
+                    adjustExecutedPaymentAmounts(miClient, payment, singleEntry, newAmount, newDate, dateChanged);
+                }
+
+                payment.setDateExecution_n(newDate);
                 payment.setFkStatusPaymentId(SModSysConsts.FINS_ST_PAY_EXEC_P);
                 payment.setFkUserExecutiondId(miClient.getSession().getUser().getPkUserId());
                 payment.setNotes((String) dialog.getValue(SDialogPaymentChangeStatus.VALUE_NOTES));
@@ -916,10 +1064,181 @@ public class SPaymentUtils {
                     miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' está en proceso de quedar operada.\n"
                             + "Intente más tarde de favor.");
                     break;
+                case SModSysConsts.FINS_ST_PAY_RCPT_P:
+                case SModSysConsts.FINS_ST_PAY_RCPT:
+                    miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' ya tiene recibido su complemento de pago.\n"
+                            + "No se puede modificar su fecha de operación ni su monto pagado.");
+                    break;
                 default:
                     throw new UnsupportedOperationException(SLibConsts.ERR_MSG_OPTION_UNKNOWN);
             }
         }
+    }
+
+    /**
+     * Quita la bandera de "requiere complemento de pago" de una solicitud de pago.
+     *
+     * @param miClient    cliente de sesión
+     * @param gridType    tipo de grid para notificar suscriptores
+     * @param primaryKey  llave primaria del pago a procesar
+     * @param exportButtonTooltip  tooltip del botón de exportar (para el mensaje informativo)
+     * @throws Exception si ocurre un error durante el proceso
+     */
+    public static void removeReceiptPaymentRequired(SClientInterface miClient, int gridType, int[] primaryKey, String exportButtonTooltip) throws Exception {
+        SDbPayment payment = (SDbPayment) miClient.getSession().readRegistry(SModConsts.FIN_PAY, primaryKey);
+        int status;
+        
+        switch (payment.getFkStatusPaymentId()) {
+            case SModSysConsts.FINS_ST_PAY_SCHED:
+                status = SModSysConsts.FINS_ST_PAY_SCHED;
+                break;
+            case SModSysConsts.FINS_ST_PAY_EXEC:
+                status = SModSysConsts.FINS_ST_PAY_EXEC;
+                break;
+            case SModSysConsts.FINS_ST_PAY_SCHED_P:
+                miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' está en proceso de actualizarse.\n"
+                        + "Intente más tarde de favor.");
+                return;
+            case SModSysConsts.FINS_ST_PAY_EXEC_P:
+                miClient.showMsgBoxInformation("El pago '" + payment.getFolio() + "' está en proceso de quedar operado.\n"
+                        + "Intente más tarde de favor.");
+                return;
+            case SModSysConsts.FINS_ST_PAY_RCPT_P:
+            case SModSysConsts.FINS_ST_PAY_RCPT:
+                miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' ya tiene recibido su complemento de pago.");
+                return;
+            default:
+                miClient.showMsgBoxInformation("El estatus de la solicitud de pago '" + payment.getFolio() + "' no permite esta modificación.");
+                return;
+        }
+
+        if (!payment.isReceiptPaymentRequired()) {
+            miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' no requiere complemento de pago.");
+            return;
+        }
+
+        boolean hasPpd = false;
+        Statement statement = miClient.getSession().getStatement();
+
+        for (SDbPaymentEntry entry : payment.getChildEntries()) {
+            if (entry.getFkDocYearId_n() != 0 && entry.getFkDocDocId_n() != 0
+                    && isDpsPaymentMethodPpd(statement, entry.getFkDocYearId_n(), entry.getFkDocDocId_n())) {
+                hasPpd = true;
+                break;
+            }
+        }
+
+        String confirmMsg;
+
+        if (hasPpd) {
+            // Como al operar con layout bancario, el pago generado recalcula si requiere complemento según el método de pago de sus documentos, avisamos:
+            String layoutWarning = status != SModSysConsts.FINS_ST_PAY_SCHED ? "" :
+                    "<br><b>IMPORTANTE</b>:<br>Si esta solicitud de pago se opera mediante un <b>layout bancario</b>, el pago generado puede volver a requerir complemento de pago,<br> "
+                    + "por lo que podría ser necesario <b>quitárselo nuevamente</b> una vez que esté <b>operado</b>.<br><br>";
+
+            confirmMsg = "<html>La solicitud de pago '<b>" + payment.getFolio() + "</b>' tiene pagos de documentos con método de pago <b>"
+                    + DCfdi40Catalogs.MDP_PPD + "</b> (pago en parcialidades o diferido).<br>"
+                    + layoutWarning
+                    + "¿Está seguro que desea quitar que requiera complemento de pago?</html>";
+        }
+        else {
+            confirmMsg = "<html>¿Está seguro que desea quitar que la solicitud de pago '<b>" + payment.getFolio() + "</b>' requiera complemento de pago?</html>";
+        }
+
+        if (miClient.showMsgBoxConfirm(confirmMsg) != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        String sql = "UPDATE " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " SET "
+                + "b_rcpt_pay_req = 0, "
+                + "fk_st_pay = " + (status == SModSysConsts.FINS_ST_PAY_SCHED ? SModSysConsts.FINS_ST_PAY_SCHED_P : SModSysConsts.FINS_ST_PAY_EXEC_P) + ", "
+                + "fk_usr_upd = " + miClient.getSession().getUser().getPkUserId() + ", "
+                + "ts_usr_upd = NOW() "
+                + "WHERE id_pay = " + payment.getPkPaymentId() + ";";
+
+        try (Statement statementAux = statement.getConnection().createStatement()) {
+            statementAux.executeUpdate(sql);
+        }
+
+        miClient.getSession().notifySuscriptors(gridType);
+
+        if (!hasPpd) {
+            miClient.showMsgBoxInformation("Se ha quitado que la solicitud de pago '" + payment.getFolio() + "' requiera complemento de pago.\n\n"
+                    + "La solicitud de pago '" + payment.getFolio() + "' se actualizará de manera automática en el " + SSwapConsts.PURCHASE_PORTAL + ".\n"
+                            + SUGGESTION_SPEED_UP + "'" + exportButtonTooltip + "'.");
+        }
+        else {
+            miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' se actualizará de manera automática en el " + SSwapConsts.PURCHASE_PORTAL + ".\n"
+                            + SUGGESTION_SPEED_UP + "'" + exportButtonTooltip + "'.");
+        }
+    }
+
+    /**
+     * Recalcula los montos de una solicitud de pago operada al cambiar su monto pagado y/o su fecha de operación.
+     *
+     * @param miClient cliente de sesión
+     * @param payment solicitud de pago a ajustar
+     * @param singleEntry partida única de la solicitud de pago (leída antes del ajuste)
+     * @param newAmount nuevo monto pagado, en la moneda a pagar
+     * @param newDate nueva fecha de operación
+     * @param dateChanged indica si cambió la fecha de operación (para obtener el tipo de cambio de la nueva fecha)
+     * @throws Exception si ocurre un error durante el proceso (p. ej., tipo de cambio no capturado)
+     */
+    private static void adjustExecutedPaymentAmounts(SClientInterface miClient,
+                                                     SDbPayment payment,
+                                                     SDbPaymentEntry singleEntry,
+                                                     double newAmount,
+                                                     Date newDate,
+                                                     boolean dateChanged) throws Exception {
+        int paymentCurrencyId = payment.getFkCurrencyId();
+        int entryCurrencyId = singleEntry.getFkEntryCurrencyId();
+        boolean isLocalPaymentCurrency = miClient.getSession().getSessionCustom().isLocalCurrency(new int[] { paymentCurrencyId });
+        boolean isLocalEntryCurrency = miClient.getSession().getSessionCustom().isLocalCurrency(new int[] { entryCurrencyId });
+        boolean isPaymentLocForForeignEntry = isLocalPaymentCurrency && !isLocalEntryCurrency; // pago en moneda local de un documento en moneda extranjera
+
+        // Valores originales necesarios antes de recalcular:
+        int docInstallment = singleEntry.getDocInstallment();
+        double docBalancePreviousApp = singleEntry.getDocBalancePreviousApplicationCy();
+        double docBalancePrevious = singleEntry.getDocBalancePreviousCy();
+
+        // Tipo de cambio al momento de la aplicación (se conserva el original):
+        double exchangeRateApp;
+        if (isPaymentLocForForeignEntry) {
+            exchangeRateApp = singleEntry.getConversionRateApplication() != 0 ? 1 / singleEntry.getConversionRateApplication() : 1;
+        }
+        else {
+            exchangeRateApp = payment.getPaymentExchangeRateApplication();
+        }
+
+        // Tipo de cambio al momento de la operación (el de la nueva fecha, o el actual si la fecha no cambió):
+        double exchangeRateExec;
+        if (dateChanged) {
+            exchangeRateExec = SDocumentUtils.getExchangeRate(miClient.getSession(), isLocalPaymentCurrency ? entryCurrencyId : paymentCurrencyId, newDate);
+        }
+        else if (isPaymentLocForForeignEntry) {
+            exchangeRateExec = singleEntry.getConversionRate() != 0 ? 1 / singleEntry.getConversionRate() : 1;
+        }
+        else {
+            exchangeRateExec = payment.getPaymentExchangeRate();
+        }
+
+        payment.setAuxReloadEntries(true);
+
+        // Ajustar monto de la solicitud de pago (aplicación):
+        payment.processPaymentAtApplication(miClient.getSession(),
+                                            newAmount,
+                                            entryCurrencyId,
+                                            exchangeRateApp,
+                                            isPaymentLocForForeignEntry,
+                                            docInstallment,
+                                            docBalancePreviousApp);
+
+        // Ajustar monto del pago (operación):
+        payment.processPaymentAtExecution(miClient.getSession(),
+                                          newAmount,
+                                          exchangeRateExec,
+                                          docInstallment,
+                                          docBalancePrevious);
     }
 
     /**

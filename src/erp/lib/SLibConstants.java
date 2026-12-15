@@ -253,7 +253,9 @@ public abstract class SLibConstants {
     public static final java.lang.String MSG_ERR_GUI_PER_YEAR = "La fecha no pertenece al año de creación del documento.";
     public static final java.lang.String MSG_ERR_GUI_PER_DATE = "La fecha no pertenece al período.";
     public static final java.lang.String MSG_ERR_GUI_PER_DATE_REC = "La fecha no pertenece al período de la póliza contable.";
+    public static final java.lang.String MSG_ERR_GUI_PER_NEW_DATE_REC = "La nueva fecha no pertenece al período de la póliza contable.";
     public static final java.lang.String MSG_ERR_GUI_PER_CLOSE = "El período está cerrado.";
+    public static final java.lang.String MSG_ERR_GUI_PER_CLOSE_NOW = "El período se ha cerrado.";
     public static final java.lang.String MSG_ERR_GUI_PER_CLOSE_ASOC_DOCS = "El período de los siguientes documentos vinculados está cerrado:";
     public static final java.lang.String MSG_ERR_GUI_BAL_CASH = "El efectivo disponible es insuficiente.";
     public static final java.lang.String MSG_ERR_GUI_BAL_STOCK = "Las mercancías en existencia son insuficientes.";
