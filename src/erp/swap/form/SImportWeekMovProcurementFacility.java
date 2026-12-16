@@ -804,10 +804,10 @@ public boolean isPurchaseExpense;
                 value = Reference;
                 break;
             case 3:
-                value = Debe;
+                value = getAccountingDebit(); // mismo cargo que se suma en el total y se lleva a la póliza (sin IVA si aplica)
                 break;
             case 4:
-                value = Haber;
+                value = Haber; // mismo abono que se suma en el total y se lleva a la póliza
                 break;
             case 5:
                 value = oCurrency.Name;
