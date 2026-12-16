@@ -955,9 +955,7 @@ public class SDialogImportWeekProcurementFacility extends SBeanFormDialog implem
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_DEC_2D, "Costo unitario"));
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_DEC_2D, "Cantidad"));
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_DEC_0D, "Cajas"));
-                
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_DEC_0D, "Kilos"));
-                
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Tipo movimiento"));
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Item clave"));
                 gridColumnsForm.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Item nombre"));

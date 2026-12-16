@@ -2954,6 +2954,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
                 oAccount.read(new String[] {accountingAccount}, statement);
                 bp.read(new int[] { Integer.parseInt(businessParter) }, statement);
                 weekMov.setDataBizPartner(bp);
+                weekMov.setFiscal_id(bp.getFiscalId());
             }
             
             oAccount.getDbmsPkLedgerAccountIdXXX();
@@ -3093,6 +3094,9 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         oMov.setCost_center(0, "", "");
         oMov.setDataCostCenter(null);
         oMov.setReference("");
+        // Los renglones de impuestos no llevan asociado de negocios ni RFC
+        oMov.setDataBizPartner(null);
+        oMov.setFiscal_id("");
     }
 
     /**

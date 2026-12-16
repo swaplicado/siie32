@@ -5,6 +5,7 @@
  */
 package erp.swap.form;
 
+import cfd.DCfdConsts;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import erp.client.SClientInterface;
@@ -54,7 +55,7 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
     private final int ACCOUNTING_SUBTYPE_DEUDORES_ID = 2;
     private final int ACCOUNTING_SUBTYPE_ACREEDORES_ID = 3;
     
-    private final String OCASSIONAL_FISCAL_ID = "XAXX010101000";
+    private final String OCASSIONAL_FISCAL_ID = DCfdConsts.RFC_GEN_NAC;
     private final int[] TAX_KEY = new int[]{1 , 14};
 
     private final int LIMIT_TO_IVA = 1;
@@ -375,6 +376,15 @@ public boolean isPurchaseExpense;
         
         oDataAccount = oAccount;
         oDataAccountMajor = oAccountLedger;
+        
+        if (oDataAccountMajor.getIsRequiredBizPartner()) {
+            int pkBsp = miClient.getSessionXXX().getCompany().getPkCompanyId();
+            SDataBizPartner bpSession = new SDataBizPartner();
+            int res = bpSession.read(new int[] {pkBsp}, statement);
+            if (res == SLibConstants.DB_ACTION_READ_OK) {
+                oDataBizPartner = bpSession;
+            }
+        }
 
         OccasionalFiscalId = OCASSIONAL_FISCAL_ID;
         TaxKey = TAX_KEY;
@@ -440,19 +450,7 @@ public boolean isPurchaseExpense;
         
         JsonNode itemPurchaseNode = docNode.path("purchase_expense");
         if (!itemPurchaseNode.isEmpty()) {
-            JsonNode itemAuxPurchaseExpenseNode = itemPurchaseNode.path("aux_item");
             isPurchaseExpense = true;
-
-            if (!itemAuxPurchaseExpenseNode.isEmpty()) {
-                ItemAuxPurchaseExpense = new Item(
-                    itemAuxPurchaseExpenseNode.get("erp_id").asInt(),
-                    itemAuxPurchaseExpenseNode.get("code").isNull() ? "" : itemAuxPurchaseExpenseNode.get("code").asText(),
-                    itemAuxPurchaseExpenseNode.get("name").isNull() ? "" : itemAuxPurchaseExpenseNode.get("name").asText()
-                );
-            } else {
-                ItemAuxPurchaseExpense = new Item();
-            }
-            
         }
         
         Is_adjustment = docNode.get("is_adjustment").asBoolean();
@@ -466,7 +464,7 @@ public boolean isPurchaseExpense;
         AccountingSubTypeId = accounting_subtype.get("id").asInt();
         AccountingSubTypeName = accounting_subtype.get("name").asText();
         
-        Fiscal_id = docNode.get("fiscal_id").isNull() ? "" : docNode.get("fiscal_id").asText();
+//        Fiscal_id = docNode.get("fiscal_id").isNull() ? "" : docNode.get("fiscal_id").asText();
         Erp_user = docNode.get("export_updated_by").isNull() ? "" : docNode.get("export_updated_by").asText();
         
         int pkBp;
@@ -482,6 +480,10 @@ public boolean isPurchaseExpense;
             if (res == SLibConstants.DB_ACTION_READ_OK) {
                 oDataBizPartner = bp;
             }
+        }
+        
+        if (oDataBizPartner != null) {
+            Fiscal_id = oDataBizPartner.getFiscalId();
         }
         
         JsonNode accountCash = docNode.path("cash_holding");
@@ -671,7 +673,13 @@ public boolean isPurchaseExpense;
     public SDataAccount getDataAccountMajor(){ return oDataAccountMajor; }
     public void setDataCostCenter(SDataCostCenter dataCostCenter) { this.oDataCostCenter = dataCostCenter; }
     public SDataCostCenter getDataCostCenter(){ return oDataCostCenter; }
-    public void setDataBizPartner(SDataBizPartner bp) { this.oDataBizPartner = bp; }
+    public void setDataBizPartner(SDataBizPartner bp) {
+        this.oDataBizPartner = bp;
+        // El RFC se toma del asociado de negocios para que la tabla siempre lo muestre
+        if (bp != null) {
+            this.Fiscal_id = bp.getFiscalId() != null ? bp.getFiscalId() : "";
+        }
+    }
     public SDataBizPartner getDataBizPartner(){ return oDataBizPartner; }
     public int getMnSortingPosition() { return mnSortingPosition; }
     public void setMnSortingPosition(int mnSortingPosition) { this.mnSortingPosition = mnSortingPosition; }
@@ -825,7 +833,7 @@ public boolean isPurchaseExpense;
                 value = oDataAccount != null ? oDataAccount.getAccount() : "";
                 break;
             case 10:
-                value = Fiscal_id;
+                value = oDataBizPartner != null && oDataBizPartner.getFiscalId() != null && !oDataBizPartner.getFiscalId().isEmpty() ? oDataBizPartner.getFiscalId() : Fiscal_id;
                 break;
             case 11:
                 value = Erp_user;
