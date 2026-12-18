@@ -1089,8 +1089,8 @@ public class SFormDocAdminRecord extends SBeanForm implements ActionListener, Fo
             mnEmployeeHumanResourcesId = mnCfgParamHrsRepCompanyId;
             mnHumanResoursesDepartmentId = mnCfgParamHrsDepartmentId;
             
-            mnEmployeeWitness1 = 0;
-            mnEmployeeWitness2 = ((SDataUser) miClient.getSession().getUser()).getFkBizPartnerId_n();
+            mnEmployeeWitness1 = ((SDataUser) miClient.getSession().getUser()).getFkBizPartnerId_n();
+            mnEmployeeWitness2 = 0;
             
             moRegistry.setHumanResourcesWitness1(false);
             moRegistry.setHumanResourcesWitness2(true);

@@ -21,11 +21,13 @@ import erp.mtrn.data.SDataDpsEntry;
 import erp.mtrn.data.SDataDpsEntryNotes;
 import erp.mtrn.data.SDataDpsMaterialRequest;
 import erp.mtrn.data.SDataMaterialRequestEntryLinkRow;
+import erp.mtrn.data.STrnDpsNatureUtils;
 import erp.mtrn.data.STrnFunctionalAreaUtils;
 import java.awt.BorderLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ItemEvent;
 import java.awt.event.KeyEvent;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -39,7 +41,7 @@ import javax.swing.event.ListSelectionEvent;
 
 /**
  *
- * @author Edwin Carmona, Sergio Flores
+ * @author Edwin Carmona, Sergio Flores, Rodrigo Ayala
  */
 public class SDialogDpsMaterialRequestLink extends javax.swing.JDialog implements erp.lib.form.SFormInterface, java.awt.event.ActionListener, javax.swing.event.ListSelectionListener, java.awt.event.ItemListener {
 
@@ -52,6 +54,8 @@ public class SDialogDpsMaterialRequestLink extends javax.swing.JDialog implement
     private int[] maDpsTypeKey;
     private SDbMaterialRequest moMaterialRequest;
     private SDataDps moDps;
+    private int mnDpsNatureId; // naturaleza actual del documento destino, cero si el documento será creado con la naturaleza de la requisición.
+    private String msDpsNumber; // serie y folio actuales del documento destino, vacío si aún no tiene.
     private ArrayList<SDataDpsEntry> mlEtys;
     private erp.mtrn.form.SPanelMaterialRequest moPanelMatRequest;
     private SDialogPickerMatRequest moDialogPickerMatRequest;
@@ -378,6 +382,46 @@ public class SDialogDpsMaterialRequestLink extends javax.swing.JDialog implement
 
         return true;
     }
+
+    /**
+     * Establecer la naturaleza y el número del documento destino, para validar que su naturaleza sea la misma que la de la requisición.
+     * No es necesario invocarlo si el documento destino será creado con la naturaleza de la requisición.
+     *
+     * @param dpsNatureId ID de la naturaleza actual del documento destino.
+     * @param dpsNumber Serie y folio actuales del documento destino, vacío si aún no tiene.
+     */
+    public void setDestinyDpsNature(final int dpsNatureId, final String dpsNumber) {
+        mnDpsNatureId = dpsNatureId;
+        msDpsNumber = dpsNumber;
+    }
+
+    /**
+     * Validar la consistencia de la naturaleza de la requisición contra los conceptos/gastos de las partidas por vincular
+     * y contra la naturaleza del documento destino.
+     *
+     * @return <code>true</code> si no hay inconsistencias o si el usuario decidió continuar.
+     */
+    private boolean validateDpsNature() {
+        ArrayList<SDbMaterialRequestEntry> entries = new ArrayList<>();
+
+        for (int i = 0; i < moTablePane.getTableGuiRowCount(); i++) {
+            SDataMaterialRequestEntryLinkRow row = (SDataMaterialRequestEntryLinkRow) moTablePane.getTableRow(i);
+
+            if (row.getQuantityToLinkV() > 0d) {
+                entries.add(row.getMaterialRequestEntry());
+            }
+        }
+
+        try (Statement statement = miClient.getSession().getStatement().getConnection().createStatement()) {
+            ArrayList<String> inconsistencies = STrnDpsNatureUtils.getMaterialRequestNatureInconsistencies(statement, moMaterialRequest, entries, mnDpsNatureId, msDpsNumber);
+
+            return STrnDpsNatureUtils.showNatureInconsistencies(miClient, "La requisición con folio <b>" + moMaterialRequest.getNumber() + "</b> tiene <b>inconsistencias en la naturaleza</b>:", inconsistencies);
+        }
+        catch (Exception e) {
+            SLibUtilities.renderException(this, e);
+            return false;
+        }
+    }
     
     private void actionCleanFinder() {
         jcbFinderUser.setSelectedIndex(0);
@@ -562,7 +606,9 @@ public class SDialogDpsMaterialRequestLink extends javax.swing.JDialog implement
                 if (idCc > 0) {
                     oEntry.setFkCostCenterId_n(SFinUtils.getCostCenterFormerIdXXX(miClient.getSession(), idCc));
                 }
-                oEntry.setFkItemRefId_n(oTableRow.getMaterialRequestEntry().getFkItemReferenceId_n() > 0 ? oTableRow.getMaterialRequestEntry().getFkItemReferenceId_n() : moMaterialRequest.getFkItemReferenceId_n());
+                // El ítem de referencia solo se asigna si el ítem lo requiere, igual que en la captura de partidas:
+                oEntry.setFkItemRefId_n(!oTableRow.getItem().getDbmsDataItemGeneric().getIsItemReferenceRequired() ? 0 :
+                        oTableRow.getMaterialRequestEntry().getFkItemReferenceId_n() > 0 ? oTableRow.getMaterialRequestEntry().getFkItemReferenceId_n() : moMaterialRequest.getFkItemReferenceId_n());
                 oEntry.setFkUserNewId(miClient.getSession().getUser().getPkUserId());
                 oEntry.setIsTaxesAutomaticApplying(true);
 
@@ -633,7 +679,7 @@ public class SDialogDpsMaterialRequestLink extends javax.swing.JDialog implement
     }
 
     private void actionOk() {
-        if (validateQuantitiesToLink()) {
+        if (validateQuantitiesToLink() && validateDpsNature()) {
             processData();
             mnFormResult = SLibConstants.FORM_RESULT_OK;
             setVisible(false);
@@ -764,9 +810,9 @@ public class SDialogDpsMaterialRequestLink extends javax.swing.JDialog implement
                     moDps = null;
                 }
                 break;
-                
+
             default:
-            
+
         }
     }
 

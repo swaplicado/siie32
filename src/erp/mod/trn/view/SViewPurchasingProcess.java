@@ -16,15 +16,15 @@ import erp.gui.SModuleUtilities;
 import erp.lib.SLibConstants;
 import erp.mcfg.data.SCfgUtils;
 import erp.mod.SModConsts;
-import erp.swap.SHttpConsts;
-import erp.swap.SSwapConsts;
-import erp.swap.utils.SExportUtils;
 import erp.mod.cfg.utils.SAuthJsonUtils;
 import erp.mod.cfg.utils.SAuthorizationUtils;
 import erp.mod.trn.db.SDbMaterialRequest;
 import erp.mod.trn.form.SFormMaterialRequest;
 import erp.mod.view.SViewFilter;
 import erp.mtrn.data.STrnUtilities;
+import erp.swap.SHttpConsts;
+import erp.swap.SSwapConsts;
+import erp.swap.utils.SExportUtils;
 import erp.swap.utils.SServicesUtils;
 import java.awt.Dimension;
 import java.awt.event.ActionEvent;
@@ -44,22 +44,25 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JRadioButton;
 import sa.lib.SLibUtils;
+import sa.lib.db.SDbConsts;
+import sa.lib.grid.SGridColumnForm;
 import sa.lib.grid.SGridColumnView;
 import sa.lib.grid.SGridConsts;
 import sa.lib.grid.SGridFilterDatePeriod;
 import sa.lib.grid.SGridFilterValue;
 import sa.lib.grid.SGridPaneSettings;
 import sa.lib.grid.SGridPaneView;
-import sa.lib.grid.SGridRowView;
 import sa.lib.grid.SGridUtils;
 import sa.lib.gui.SGuiClient;
 import sa.lib.gui.SGuiConsts;
 import sa.lib.gui.SGuiDate;
+import sa.lib.gui.SGuiOptionPickerSettings;
 import sa.lib.gui.SGuiParams;
+import sa.lib.gui.bean.SBeanOptionPicker;
 
 /**
  *
- * @author Adrián Aviles, Claudio Peña
+ * @author Adrián Aviles, Claudio Peña, Rodrigo Ayala
  */
 public class SViewPurchasingProcess extends SGridPaneView implements ActionListener, ItemListener {
     
@@ -120,10 +123,10 @@ public class SViewPurchasingProcess extends SGridPaneView implements ActionListe
         jbAuthWebViewAuthLog.addActionListener(this);
         jbAuthWebViewAuthLog.setToolTipText("Ver estatus de autorización de la orden en app web");
         
-        jbPrintWarehouse = new JButton(miClient.getImageIcon(SLibConstants.ICON_PRINT));
+        jbPrintWarehouse = new JButton(miClient.getImageIcon(SLibConstants.ICON_LOOK));
         jbPrintWarehouse.setPreferredSize(new Dimension(23, 23));
         jbPrintWarehouse.addActionListener(this);
-        jbPrintWarehouse.setToolTipText("Imprimir documento de entrada al almacén");
+        jbPrintWarehouse.setToolTipText("Ver entradas de almacén");
         
         jbAuthWebViewAuthLogInvoice = new JButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_auth_notes_ora.gif")));
         jbAuthWebViewAuthLogInvoice.setPreferredSize(new Dimension(23, 23));
@@ -259,7 +262,7 @@ public class SViewPurchasingProcess extends SGridPaneView implements ActionListe
             "    fecha_auth_oc DATETIME,\n" +
             "    fid_func_oc INT,\n" +
             // Entradas Almacén
-            "    entrada_almacen VARCHAR(50),\n" +
+            "    num_diog INT NULL,\n" +
             // Facturas
             "    id_year_fac INT,\n" +
             "    id_doc_fac INT,\n" +
@@ -313,7 +316,7 @@ public class SViewPurchasingProcess extends SGridPaneView implements ActionListe
                             "f_usr_ins_rm, f_usr_upd_rm, auth_status_rm, " +
                             "id_year_oc, id_doc_oc, b_del_oc, folio_oc, date_oc, proveedor_oc, " +
                             "auth_status_oc, user_in_turn_oc, fecha_auth_oc, fid_func_oc, " +
-                            "entrada_almacen, " +
+                            "num_diog, " +
                             "id_year_fac, id_doc_fac, b_del_fac, folio_fac, date_fac, " +
                             "auth_status_fac, user_in_turn_fac, fac_contabilizada, id_fac_pc, " +
                             "id_pay, folio_pago, fecha_programada_pago, pago_manual, estatus_solicitud_pago, " +
@@ -472,7 +475,7 @@ public class SViewPurchasingProcess extends SGridPaneView implements ActionListe
                                 "    \n" +
                                 /* ================= ENTRADAS ALMACEN ================= */
                                 "\n" +
-                                "    NULL AS entrada_almacen,\n" +
+                                "    NULL AS num_diog,\n" +
                                 "\n" +
                                 /* ================= FACTURAS ================= */
                                 "\n" +
@@ -938,35 +941,35 @@ public class SViewPurchasingProcess extends SGridPaneView implements ActionListe
             ==============================
             */
 
-            // Inicialmente marcar todo como "No"
-            String sqlEntradaNo =
-                "UPDATE tmp_reporte_compras " +
-                "SET entrada_almacen = '0'";
-
-            stmt.executeUpdate(sqlEntradaNo);
-
-            // Marcar como surtido si existe DIOG ligado a la OC o si existe DIOG ligado a la factura
-            String sqlEntradaSi =
+            // Contar las entradas de almacén por compra (DIOG) distintas cuyas partidas están ligadas a la OC o a la factura del renglón;
+            // si no hay ninguno, se deja NULL para que la celda se muestre vacía:
+            String sqlNumDiog =
                 "UPDATE tmp_reporte_compras t " +
-                "SET t.entrada_almacen = '1' " +
-                "WHERE EXISTS ( " +
-                "    SELECT 1 " +
-                "    FROM trn_diog d " +
-                "    WHERE d.b_del = 0 " +
+                "SET t.num_diog = ( " +
+                "    SELECT NULLIF(COUNT(DISTINCT de.id_year, de.id_doc), 0) " +
+                "    FROM trn_diog_ety de " +
+                "    INNER JOIN trn_diog d " +
+                "        ON d.id_year = de.id_year " +
+                "        AND d.id_doc = de.id_doc " +
+                "        AND d.b_del = 0 " +
+                "        AND d.fid_ct_iog = " + SDataConstantsSys.TRNS_CL_IOG_IN_PUR[0] + " " +
+                "        AND d.fid_cl_iog = " + SDataConstantsSys.TRNS_CL_IOG_IN_PUR[1] + " " +
+                "    WHERE de.b_del = 0 " +
                 "    AND ( " +
                 "        ( " +
-                "            d.fid_dps_year_n = t.id_year_oc " +
-                "            AND d.fid_dps_doc_n = t.id_doc_oc " +
+                "            de.fid_dps_year_n = t.id_year_oc " +
+                "            AND de.fid_dps_doc_n = t.id_doc_oc " +
                 "        ) " +
                 "        OR " +
                 "        ( " +
-                "            d.fid_dps_year_n = t.id_year_fac " +
-                "            AND d.fid_dps_doc_n = t.id_doc_fac " +
+                "            de.fid_dps_year_n = t.id_year_fac " +
+                "            AND de.fid_dps_doc_n = t.id_doc_fac " +
                 "        ) " +
                 "    ) " +
-                ")";
+                ") " +
+                "WHERE t.id_doc_oc IS NOT NULL";
 
-            int rowsEntrada = stmt.executeUpdate(sqlEntradaSi);
+            int rowsEntrada = stmt.executeUpdate(sqlNumDiog);
             // System.out.println("Entradas a almacén detectadas: " + rowsEntrada);
             
             /*
@@ -1068,37 +1071,53 @@ public class SViewPurchasingProcess extends SGridPaneView implements ActionListe
         return pk;
     }
     
-    private int[] getSelectedDiogPk() {
-        int[] pk = null;
-        if (getSelectedGridRow() == null) {
-            return null;
-        }
-        try {
-            String folioOc = getSelectedGridRow().getRowValueAt(4).toString();
-            try (Statement stmt = miClient.getSession().getStatement()) {
-                String sql =
-                    "SELECT d.id_year, d.id_doc " +
-                    "FROM tmp_reporte_compras t " +
-                    "INNER JOIN trn_diog d " +
-                    "ON d.fid_dps_year_n = t.id_year_oc " +
-                    "AND d.fid_dps_doc_n = t.id_doc_oc " +
-                    "AND d.b_del = 0 " +
-                    "WHERE t.folio_oc = '" + folioOc + "' " +
-                    "LIMIT 1";
+    /**
+     * Obtiene las llaves de las entradas de almacén por compra (DIOG) del renglón seleccionado,
+     * cuyas partidas están ligadas a la OC o a la factura del renglón (mismo criterio que la columna "Entradas almacén").
+     * @return Lista de llaves [id_year, id_doc] de las entradas, ordenadas por fecha y folio; vacía si no hay.
+     * @throws Exception
+     */
+    private List<int[]> getSelectedDiogPks() throws Exception {
+        List<int[]> pks = new ArrayList<>();
+        Object folioOc = getSelectedGridRow().getRowValueAt(4);
+        Object folioFac = getSelectedGridRow().getRowValueAt(11);
 
-                ResultSet rs = stmt.executeQuery(sql);
-                if (rs.next()) {
-                    pk = new int[] {
-                        rs.getInt("id_year"),
-                        rs.getInt("id_doc")
-                    };
-                }
+        if (folioOc == null || folioOc.toString().trim().isEmpty()) {
+            return pks;
+        }
+
+        String sqlFac = folioFac == null || folioFac.toString().trim().isEmpty() ?
+                "AND t.folio_fac IS NULL " :
+                "AND t.folio_fac = '" + folioFac.toString().replace("'", "''") + "' ";
+
+        String sql =
+            "SELECT DISTINCT d.id_year, d.id_doc, d.dt, d.num_ser, d.num " +
+            "FROM tmp_reporte_compras t " +
+            "INNER JOIN trn_diog_ety de " +
+            "    ON de.b_del = 0 " +
+            "    AND ( " +
+            "        (de.fid_dps_year_n = t.id_year_oc AND de.fid_dps_doc_n = t.id_doc_oc) " +
+            "        OR " +
+            "        (de.fid_dps_year_n = t.id_year_fac AND de.fid_dps_doc_n = t.id_doc_fac) " +
+            "    ) " +
+            "INNER JOIN trn_diog d " +
+            "    ON d.id_year = de.id_year " +
+            "    AND d.id_doc = de.id_doc " +
+            "    AND d.b_del = 0 " +
+            "    AND d.fid_ct_iog = " + SDataConstantsSys.TRNS_CL_IOG_IN_PUR[0] + " " +
+            "    AND d.fid_cl_iog = " + SDataConstantsSys.TRNS_CL_IOG_IN_PUR[1] + " " +
+            "WHERE t.folio_oc = '" + folioOc.toString().replace("'", "''") + "' " +
+            sqlFac +
+            "ORDER BY d.dt, d.num_ser, d.num, d.id_year, d.id_doc";
+
+        try (Statement stmt = miClient.getSession().getStatement()) {
+            ResultSet rs = stmt.executeQuery(sql);
+            while (rs.next()) {
+                pks.add(new int[] { rs.getInt("id_year"), rs.getInt("id_doc") });
             }
         }
-        catch (Exception e) {
-            Logger.getLogger(SViewPurchasingProcess.class.getName()).log(Level.SEVERE, null, e);
-        }
-        return pk;
+
+        return pks;
     }
     
     private int[] getSelectedInvoicePk() {
@@ -1231,7 +1250,7 @@ public class SViewPurchasingProcess extends SGridPaneView implements ActionListe
         columns.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT, "user_in_turn_oc", "Usr. turno pedido compras"));
         columns.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE, "fecha_auth_oc", "Autorización pedido compras"));
         columns.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT, "auth_status_oc", "Estatus pedido compras"));
-        columns.add(new SGridColumnView(SGridConsts.COL_TYPE_BOOL_S, "entrada_almacen", "Tiene entrada almacen pedido compras"));
+        columns.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT, "num_diog", "Entradas almacén", 50));
         columns.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT, "folio_fac", "Folio factura"));
         columns.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE, "date_fac", "Fecha factura"));
         columns.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT, "user_in_turn_fac", "Usr. turno factura"));
@@ -1295,7 +1314,7 @@ public class SViewPurchasingProcess extends SGridPaneView implements ActionListe
         }
 
         if (SAuthorizationUtils.hasStepsOfAuthorization(miClient.getSession(), SAuthorizationUtils.AUTH_TYPE_DPS, pkOc)) {
-            SModuleUtilities.showSendsAuthAppWebLog((erp.client.SClientInterface) miClient, getSelectedGridRow());
+            SModuleUtilities.showSendsAuthAppWebLog((erp.client.SClientInterface) miClient, pkOc); // mandar la llave del pedido y no el renglón del grid
         }
         else {
             try {
@@ -1309,23 +1328,84 @@ public class SViewPurchasingProcess extends SGridPaneView implements ActionListe
         }
     }
     
+    /**
+     * Muestra un selector con las entradas de almacén proporcionadas para elegir cuál visualizar.
+     * @param pksDiog Llaves [id_year, id_doc] de las entradas de almacén a mostrar.
+     * @return Llave [id_year, id_doc] de la entrada elegida; <code>null</code> si se canceló.
+     */
+    private int[] pickDiog(final List<int[]> pksDiog) {
+        String sqlKeys = "";
+        for (int[] pk : pksDiog) {
+            sqlKeys += (sqlKeys.isEmpty() ? "" : ", ") + "(" + pk[0] + ", " + pk[1] + ")";
+        }
+
+        String sql = "SELECT iog.id_year AS " + SDbConsts.FIELD_ID + "1, "
+                + "iog.id_doc AS " + SDbConsts.FIELD_ID + "2, "
+                + "tp_iog.code AS " + SDbConsts.FIELD_PICK + "1, "
+                + "tp_iog.tp_iog AS " + SDbConsts.FIELD_PICK + "2, "
+                + "iog.dt AS " + SDbConsts.FIELD_PICK + "3, "
+                + "CONCAT(iog.num_ser, IF(LENGTH(iog.num_ser) = 0, '', '-'), iog.num) AS " + SDbConsts.FIELD_PICK + "4, "
+                + "cob.code AS " + SDbConsts.FIELD_PICK + "5, "
+                + "ent.code AS " + SDbConsts.FIELD_PICK + "6, "
+                + "(SELECT GROUP_CONCAT(DISTINCT CONCAT(tp_dps.code, ' ', dps.num_ser, IF(LENGTH(dps.num_ser) = 0, '', '-'), dps.num) "
+                + "     ORDER BY dps.id_year, dps.id_doc SEPARATOR ', ') "
+                + "     FROM " + SModConsts.TablesMap.get(SModConsts.TRN_DIOG_ETY) + " AS de "
+                + "     INNER JOIN " + SModConsts.TablesMap.get(SModConsts.TRN_DPS) + " AS dps ON dps.id_year = de.fid_dps_year_n AND dps.id_doc = de.fid_dps_doc_n "
+                + "     INNER JOIN " + SModConsts.TablesMap.get(SModConsts.TRNU_TP_DPS) + " AS tp_dps ON tp_dps.id_ct_dps = dps.fid_ct_dps AND tp_dps.id_cl_dps = dps.fid_cl_dps AND tp_dps.id_tp_dps = dps.fid_tp_dps "
+                + "     WHERE de.id_year = iog.id_year AND de.id_doc = iog.id_doc AND NOT de.b_del) AS " + SDbConsts.FIELD_PICK + "7, "
+                + "un.usr AS " + SDbConsts.FIELD_PICK + "8 "
+                + "FROM " + SModConsts.TablesMap.get(SModConsts.TRN_DIOG) + " AS iog "
+                + "INNER JOIN erp.trns_tp_iog AS tp_iog ON tp_iog.id_ct_iog = iog.fid_ct_iog AND tp_iog.id_cl_iog = iog.fid_cl_iog AND tp_iog.id_tp_iog = iog.fid_tp_iog "
+                + "INNER JOIN erp.bpsu_bpb AS cob ON cob.id_bpb = iog.fid_cob "
+                + "INNER JOIN erp.cfgu_cob_ent AS ent ON ent.id_cob = iog.fid_cob AND ent.id_ent = iog.fid_wh "
+                + "INNER JOIN erp.usru_usr AS un ON un.id_usr = iog.fid_usr_new "
+                + "WHERE (iog.id_year, iog.id_doc) IN (" + sqlKeys + ") "
+                + "ORDER BY iog.dt, iog.num_ser, iog.num, iog.id_year, iog.id_doc;";
+
+        ArrayList<SGridColumnForm> gridColumns = new ArrayList<>();
+        gridColumns.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT_CODE_CAT, "Código tipo doc."));
+        gridColumns.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Tipo doc.", 125));
+        gridColumns.add(new SGridColumnForm(SGridConsts.COL_TYPE_DATE, "Fecha"));
+        gridColumns.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Folio", 75));
+        gridColumns.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT_CODE_CAT, "Sucursal"));
+        gridColumns.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT_CODE_CAT, "Almacén"));
+        gridColumns.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT, "Documentos surtidos", 200));
+        gridColumns.add(new SGridColumnForm(SGridConsts.COL_TYPE_TEXT_NAME_USR, "Usr. creación"));
+
+        SGuiOptionPickerSettings settings = new SGuiOptionPickerSettings("Selecciona una entrada de almacén", sql, gridColumns, 2);
+
+        SBeanOptionPicker picker = new SBeanOptionPicker();
+        picker.setPickerSettings(miClient, SModConsts.TRN_DIOG, SLibConstants.UNDEFINED, settings);
+        picker.resetPicker();
+        picker.setPickerVisible(true);
+
+        return picker.getPickerResult() == SGuiConsts.FORM_RESULT_OK ? (int[]) picker.getOption() : null;
+    }
+
     private void actionPrint() {
         if (getSelectedGridRow() == null) {
             miClient.showMsgBoxWarning("Debe seleccionar un registro.");
             return;
         }
         try {
-            Boolean entrada = (Boolean) getSelectedGridRow().getRowValueAt(10);
-            if (!entrada) {
-                miClient.showMsgBoxWarning("El registro no tiene entrada de almacén.");
+            Object numDiog = getSelectedGridRow().getRowValueAt(10);
+            if (numDiog == null || numDiog.toString().trim().isEmpty()) {
+                miClient.showMsgBoxWarning("El registro no tiene entradas de almacén.");
                 return;
             }
-            int[] pkDiog = getSelectedDiogPk();
-            if (pkDiog == null) {
-                miClient.showMsgBoxWarning("No se encontró el documento de almacén.");
-                return;
+            List<int[]> pksDiog = getSelectedDiogPks();
+            if (pksDiog.isEmpty()) {
+                miClient.showMsgBoxWarning("No se encontraron las entradas de almacén del registro.");
             }
-            STrnUtilities.printDiog((SClientInterface) miClient, pkDiog);
+            else if (pksDiog.size() == 1) {
+                STrnUtilities.printDiog((SClientInterface) miClient, pksDiog.get(0));
+            }
+            else {
+                int[] pkDiog = pickDiog(pksDiog);
+                if (pkDiog != null) {
+                    STrnUtilities.printDiog((SClientInterface) miClient, pkDiog);
+                }
+            }
         }
         catch (Exception e) {
             miClient.showMsgBoxError(e.getMessage());

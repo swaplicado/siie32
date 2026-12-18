@@ -81,7 +81,9 @@ import java.awt.event.ActionEvent;
 import java.awt.event.FocusEvent;
 import java.awt.event.ItemEvent;
 import java.awt.event.KeyEvent;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -116,15 +118,18 @@ import sa.lib.gui.SGuiUtils;
 
 /**
  *
- * @author  Sergio Flores, Juan Barajas, Irving Sánchez, Gerardo Hernández, Uriel Castañeda, Isabel Servín, Sergio Flores, Claudio Peña
+ * @author  Sergio Flores, Juan Barajas, Irving Sánchez, Gerardo Hernández, Uriel Castañeda, Isabel Servín, Sergio Flores, Claudio Peña, Rodrigo Ayala
  */
 public class SFormDpsEntry extends javax.swing.JDialog implements erp.lib.form.SFormInterface, java.awt.event.ActionListener, java.awt.event.FocusListener, java.awt.event.ItemListener, javax.swing.event.CellEditorListener {
     
     public static final int LINK_TICKET_SELECT = 1; 
     public static final int LINK_TICKET_ENABLED = 2; 
     public static final int LINKED_TICKET = 3; 
-    public static final int TP_VEH = 4; 
-    
+    public static final int TP_VEH = 4;
+
+    /** Variación máxima permitida (1%) del precio unitario real de partidas de facturas dependientes de un documento origen (p. ej., OC o pedido) respecto al precio unitario real de la partida origen. */
+    public static final double LINKED_AMOUNT_VAR_MAX = 0.01;
+
     private static final int TAB_TAX = 0;
     private static final int TAB_SAL_CMS = 1; // sales comissions
     private static final int TAB_PRC = 2;
@@ -274,6 +279,10 @@ public class SFormDpsEntry extends javax.swing.JDialog implements erp.lib.form.S
     private double mdQuantitySrcOrig;
     private double mdQuantityDesOrig;
     private double mdQuantityPrc;
+    private double mdInitialPriceUnitaryRealCy;      // precio unitario real inicial de la partida, para detectar cambios de precio en partidas dependientes de un documento origen
+    private boolean mbLinkedSourceLoaded;            // indica si ya se leyeron los datos de la partida del documento origen
+    private String msLinkedSourceDocNumber;          // folio del documento origen
+    private double mdLinkedSourcePriceUnitaryRealCy; // precio unitario real (price_u_real_cur_r) de la partida del documento origen; cero si no aplica la validación
     private boolean mbIsLastPrc;
     private erp.mmkt.data.SParamsItemPriceList moParamsItemPriceList;
     private ArrayList<SDataDpsEntryAnalysis> mlDpsEntryAnalysis;
@@ -4217,7 +4226,7 @@ public class SFormDpsEntry extends javax.swing.JDialog implements erp.lib.form.S
             }
         }
     }
-    
+
     private void enableAccountFields(boolean edit) {
         if (moFieldIsPrepayment.getBoolean() && moParamDps.isDocument()) {
             if (edit) {
@@ -6321,6 +6330,8 @@ public class SFormDpsEntry extends javax.swing.JDialog implements erp.lib.form.S
         mnAuxCurrentUnitAlternativeTypeId = SLibConstants.UNDEFINED;
         mdTempCurrentValue = 0; // clear temporal current-value
         moTempCurrentUnitKey = null; // clear temporal current-unit-key
+        mdInitialPriceUnitaryRealCy = 0;
+        mbLinkedSourceLoaded = false;
 
         moPaneTaxes.createTable();
         moPaneTaxes.clearTableRows();
@@ -6625,8 +6636,17 @@ public class SFormDpsEntry extends javax.swing.JDialog implements erp.lib.form.S
                     validation.setMessage("Debe indicar un valor para el campo " + SGuiUtils.getLabelName(jlTankCar));
                     validation.setComponent(jtfTankCar);
                 }
+                else if (getLinkedEntryPriceDifferencePct() > LINKED_AMOUNT_VAR_MAX) {
+                    validation.setMessage(composeLinkedEntryPriceMessage(true));
+                    validation.setComponent(jtfOriginalPriceUnitaryCy.isEnabled() && jtfOriginalPriceUnitaryCy.isEditable() ? jtfOriginalPriceUnitaryCy : jbOk);
+                }
+                else if (getLinkedEntryPriceDifferencePct() > 0 &&
+                        miClient.showMsgBoxConfirm(composeLinkedEntryPriceMessage(false)) != JOptionPane.YES_OPTION) {
+                    validation.setMessage("Ajustar el precio unitario o los descuentos de la partida al documento origen " + msLinkedSourceDocNumber + ".");
+                    validation.setComponent(jtfOriginalPriceUnitaryCy.isEnabled() && jtfOriginalPriceUnitaryCy.isEditable() ? jtfOriginalPriceUnitaryCy : jbOk);
+                }
                 else {
-                    // Validate unitary price vs unitary month price in monthly order:
+                    // Validate unitary price vs. unitary month price in monthly order:
 
                     if (moFieldOriginalPriceUnitaryCy.getDouble() != 0d) {
                         boolean priceUnitaryDiffers = false;
@@ -6883,8 +6903,126 @@ public class SFormDpsEntry extends javax.swing.JDialog implements erp.lib.form.S
                 }
             }
         }
-        
+
         return validation;
+    }
+
+    /**
+     * Leer los datos de la partida del documento origen de la que depende la partida.
+     * Si la validación no aplica (el documento origen es de otra moneda, o el precio unitario real de la partida origen es cero), dicho precio queda en cero.
+     */
+    private void loadLinkedSourceEntry() {
+        if (!mbLinkedSourceLoaded) {
+            mbLinkedSourceLoaded = true;
+            msLinkedSourceDocNumber = "";
+            mdLinkedSourcePriceUnitaryRealCy = 0;
+
+            int[] keySourceEntry = moDpsEntry.getDbmsDpsLinksAsDestiny().get(0).getDbmsSourceDpsEntryKey();
+            String sql = "SELECT d.num_ser AS _num_ser, d.num AS _num, d.fid_cur AS _fid_cur, de.price_u_real_cur_r AS _price_u_real_cur_r "
+                    + "FROM trn_dps AS d "
+                    + "INNER JOIN trn_dps_ety AS de ON d.id_year = de.id_year AND d.id_doc = de.id_doc "
+                    + "WHERE de.id_year = " + keySourceEntry[0] + " AND de.id_doc = " + keySourceEntry[1] + " AND de.id_ety = " + keySourceEntry[2] + ";";
+
+            try (Statement statement = miClient.getSession().getStatement().getConnection().createStatement();
+                    ResultSet resultSet = statement.executeQuery(sql)) {
+                if (resultSet.next() && resultSet.getInt("_fid_cur") == moParamDps.getFkCurrencyId()) {
+                    msLinkedSourceDocNumber = STrnUtils.formatDocNumber(resultSet.getString("_num_ser"), resultSet.getString("_num"));
+                    mdLinkedSourcePriceUnitaryRealCy = resultSet.getDouble("_price_u_real_cur_r");
+                }
+            }
+            catch (Exception e) {
+                SLibUtilities.renderException(this, e);
+            }
+        }
+    }
+
+    /**
+     * Obtener la diferencia relativa del precio unitario real (neto de descuentos, antes de impuestos, en moneda del documento y en la unidad del ítem)
+     * de la partida de una factura dependiente de un documento origen (p. ej., OC o pedido) respecto al precio unitario real de la partida origen.
+     * Sólo aplica si el precio unitario real de la partida cambió respecto al inicial.
+     * @return Diferencia relativa (p. ej., 0.01 = 1%); cero si no hay diferencia o si la validación no aplica.
+     */
+    private double getLinkedEntryPriceDifferencePct() {
+        double differencePct = 0;
+
+        if (moParamDps.isDocument() && moDpsEntry.hasDpsLinksAsDestiny() && Math.abs(moDpsEntry.getPriceUnitaryRealCy_r() - mdInitialPriceUnitaryRealCy) > 0.00000001) {
+            loadLinkedSourceEntry();
+
+            if (mdLinkedSourcePriceUnitaryRealCy != 0) {
+                differencePct = getLinkedEntryPriceDifference() / Math.abs(getLinkedSourcePriceUnitaryRealCy());
+            }
+        }
+
+        return differencePct;
+    }
+
+    /**
+     * Obtener el precio unitario real de la partida del documento origen redondeado a los decimales de valor unitario.
+     * @return Precio unitario real de la partida origen.
+     */
+    private double getLinkedSourcePriceUnitaryRealCy() {
+        return SLibUtils.round(mdLinkedSourcePriceUnitaryRealCy, miClient.getSessionXXX().getParamsErp().getDecimalsValueUnitary());
+    }
+
+    /**
+     * Obtener la diferencia absoluta del precio unitario real de la partida respecto al de la partida del documento origen, redondeada a los decimales de valor unitario.
+     * @return Diferencia absoluta.
+     */
+    private double getLinkedEntryPriceDifference() {
+        int decimals = miClient.getSessionXXX().getParamsErp().getDecimalsValueUnitary();
+        return SLibUtils.round(Math.abs(SLibUtils.round(moDpsEntry.getPriceUnitaryRealCy_r(), decimals) - getLinkedSourcePriceUnitaryRealCy()), decimals);
+    }
+
+    /**
+     * Componer el mensaje HTML de la validación del precio unitario real de la partida contra el de la partida del documento origen.
+     * @param exceeded Indica si la diferencia excede el límite permitido (mensaje de error); de lo contrario, mensaje de confirmación.
+     * @return Mensaje HTML.
+     */
+    private String composeLinkedEntryPriceMessage(final boolean exceeded) {
+        int decimals = miClient.getSessionXXX().getParamsErp().getDecimalsValueUnitary();
+        String docSource = msLinkedSourceDocNumber;
+        String pricesTable = composeLinkedPricesHtmlTable(docSource, SLibUtils.round(moDpsEntry.getPriceUnitaryRealCy_r(), decimals), getLinkedSourcePriceUnitaryRealCy(),
+                getLinkedEntryPriceDifference(), getLinkedEntryPriceDifferencePct(), exceeded);
+
+        if (exceeded) {
+            return "<html>"
+                    + "<b>No se puede aceptar la partida.</b><br><br>"
+                    + "El precio unitario neto de la partida difiere en más de <b>" + SLibUtils.DecimalFormatPercentage2D.format(LINKED_AMOUNT_VAR_MAX) + "</b> respecto al del documento origen <b>" + docSource + "</b>:<br><br>"
+                    + pricesTable + "<br>"
+                    + "Ajustar el precio unitario o los descuentos de la partida para que la diferencia no exceda el límite permitido."
+                    + "</html>";
+        }
+        else {
+            return "<html>"
+                    + "El precio unitario neto de la partida es <b>distinto</b> al del documento origen <b>" + docSource + "</b>:<br><br>"
+                    + pricesTable + "<br>"
+                    + "La diferencia está dentro del límite permitido (<b>" + SLibUtils.DecimalFormatPercentage2D.format(LINKED_AMOUNT_VAR_MAX) + "</b>).<br><br>"
+                    + "<b>" + SGuiConsts.MSG_CNF_CONT + "</b>"
+                    + "</html>";
+        }
+    }
+
+    /**
+     * Componer la tabla HTML de precios de la validación del precio unitario real de la partida contra el de la partida del documento origen.
+     * @param docSource Folio del documento origen (ya escapado para HTML).
+     * @param price Precio unitario real de la partida.
+     * @param priceSource Precio unitario real de la partida del documento origen.
+     * @param difference Diferencia absoluta entre ambos precios.
+     * @param differencePct Diferencia relativa respecto al precio del documento origen.
+     * @param exceeded Indica si la diferencia excede el límite permitido.
+     * @return Tabla HTML.
+     */
+    private String composeLinkedPricesHtmlTable(final String docSource, final double price, final double priceSource, final double difference, final double differencePct, final boolean exceeded) {
+        DecimalFormat formatValueUnitary = miClient.getSessionXXX().getFormatters().getDecimalsValueUnitaryFormat();
+        String currency = jtfOriginalPriceUnitaryCyCurrencyKeyRo.getText() + (jtfUnitSymbolRo.getText().isEmpty() ? "" : " / " + jtfUnitSymbolRo.getText());
+        String colorDifference = exceeded ? "#C00000" : "#B36B00";
+
+        return "<table cellpadding='2'>"
+                + "<tr><td>Precio u. neto de la partida:</td><td align='right'><b>$ " + formatValueUnitary.format(price) + "</b></td><td>" + currency + "</td><td></td></tr>"
+                + "<tr><td>Precio u. neto según " + docSource + ":</td><td align='right'><b>$ " + formatValueUnitary.format(priceSource) + "</b></td><td>" + currency + "</td><td></td></tr>"
+                + "<tr><td>Diferencia:</td><td align='right'><b><font color='" + colorDifference + "'>$ " + formatValueUnitary.format(difference) + "</font></b></td><td>" + currency + "</td>"
+                + "<td><b><font color='" + colorDifference + "'>(" + SLibUtils.DecimalFormatPercentage2D.format(differencePct) + ")</font></b></td></tr>"
+                + "</table>";
     }
 
     @Override
@@ -6913,7 +7051,9 @@ public class SFormDpsEntry extends javax.swing.JDialog implements erp.lib.form.S
         mbResetingForm = true;
 
         moDpsEntry = (SDataDpsEntry) registry;
-        
+        mdInitialPriceUnitaryRealCy = moDpsEntry.getPriceUnitaryRealCy_r(); // preserve it before any recalculation, to detect price changes
+        mbLinkedSourceLoaded = false;
+
         moFieldFkItemId.setFieldValue(new int[] { moDpsEntry.getFkItemId() });
         itemChangedFkItemId(false);
    

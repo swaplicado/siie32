@@ -141,7 +141,7 @@ import sa.lib.gui.SGuiUtils;
  * Nombre de la variable: GOOGLE_APPLICATION_CREDENTIALS
  * Valor de la variable: ruta accesible al archivo JSON.
  * 
- * @author Sergio Flores, Alfredo Pérez, Isabel Servín, Edwin Carmona, Claudio Peña, Rodrigo Ayala, Sergio Flores
+ * @author Sergio Flores, Alfredo Pérez, Isabel Servín, Edwin Carmona, Claudio Peña, Sergio Flores, Rodrigo Ayala
  */
 public class SViewDps extends erp.lib.table.STableTab implements java.awt.event.ActionListener {
     
@@ -231,6 +231,7 @@ public class SViewDps extends erp.lib.table.STableTab implements java.awt.event.
     private boolean mbHasRightDelete;
     private boolean mbHasRightAnnul;
     private boolean mbHasRightLogistics;
+    private boolean mbHasRightFinUpdateData;
     
     private boolean mbIsAuthWebPurchasing;
     private boolean mbSwapServicesLinkUp;
@@ -312,6 +313,10 @@ public class SViewDps extends erp.lib.table.STableTab implements java.awt.event.
         mbHasRightDelete = rightLevel == SUtilConsts.LEV_MANAGER;
         mbHasRightAnnul = canAnnul;
         mbHasRightLogistics = miClient.getSessionXXX().getUser().hasRight(miClient, SDataConstantsSys.PRV_SAL_CRED).HasRight;
+        mbHasRightFinUpdateData = 
+            miClient.getSessionXXX().getUser().hasRight(miClient, SDataConstantsSys.ROL_FIN_ADMOR).Level >= SUtilConsts.LEV_EDITOR ||
+            miClient.getSessionXXX().getUser().hasRight(miClient, SDataConstantsSys.ROL_FIN_ACCT).Level >= SUtilConsts.LEV_EDITOR ||
+            miClient.getSessionXXX().getUser().hasRight(miClient, SDataConstantsSys.ROL_FIN_ACCT_AUX).Level >= SUtilConsts.LEV_EDITOR;
         
         // Init command buttons:
 
@@ -588,7 +593,7 @@ public class SViewDps extends erp.lib.table.STableTab implements java.awt.event.
                 jbAuthWebUpdateData = new JButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_edit.gif")));
                 jbAuthWebUpdateData.setPreferredSize(new Dimension(23, 23));
                 jbAuthWebUpdateData.addActionListener(this);
-                jbAuthWebUpdateData.setToolTipText("Editar fecha / uso CFDI de la orden");
+                jbAuthWebUpdateData.setToolTipText("Modificar fecha / uso CFDI de la orden");
             }
             
             if (mbIsDocInvoices) {
@@ -633,8 +638,12 @@ public class SViewDps extends erp.lib.table.STableTab implements java.awt.event.
         addTaskBarUpperComponent(jbImportCfdiWithDps);
         addTaskBarUpperComponent(jbImportMatRequest);
         addTaskBarUpperSeparator();
-        addTaskBarUpperComponent(jbChangeDpsEntryItem);
-        addTaskBarUpperSeparator();
+        
+        if (mbIsDocOrders) {
+            addTaskBarUpperComponent(jbChangeDpsEntryItem);
+            addTaskBarUpperSeparator();
+        }
+        
         addTaskBarUpperComponent(moTabFilterDeleted);
         addTaskBarUpperSeparator();
         addTaskBarUpperComponent(moTabFilterDatePeriod);
@@ -725,7 +734,7 @@ public class SViewDps extends erp.lib.table.STableTab implements java.awt.event.
         jbImport.setEnabled(mbHasRightNew && moDialogDpsFinder != null);
         jbImportCfdiWithOutDps.setEnabled(mbIsCatPurchase && mbIsDocInvoices);
         jbImportCfdiWithDps.setEnabled(mbIsCatPurchase && (mbIsDocInvoices || mbIsDocCreditNotes));
-        jbImportMatRequest.setEnabled(mbIsCatPurchase);
+        jbImportMatRequest.setEnabled(mbIsCatPurchase && !mbIsDocCreditNotes); // las notas de crédito importan facturas, no requisiciones.
         jbChangeDpsEntryItem.setEnabled(mbIsDocOrders);
         jbChangeDeliveryAddress.setEnabled(mbIsCatSales && (mbIsDocInvoices || mbIsDocCreditNotes) && mbHasRightLogistics);
         jbChangeAgentSupervisor.setEnabled(mbIsCatSales && mbIsDocInvoices && mbHasRightLogistics);
@@ -774,7 +783,7 @@ public class SViewDps extends erp.lib.table.STableTab implements java.awt.event.
                 jbAuthWebForceCheckStatus.setEnabled(true);
                 jbAuthWebViewAuthComments.setEnabled(true);
                 jbAuthWebDnldAllFiles.setEnabled(true);
-                jbAuthWebUpdateData.setEnabled(true);
+                jbAuthWebUpdateData.setEnabled(mbHasRightFinUpdateData);
             }
             
             if (mbIsDocInvoices) {
@@ -1355,9 +1364,17 @@ public class SViewDps extends erp.lib.table.STableTab implements java.awt.event.
         }
     }
     
+    // Modificar fecha de facturas de ventas:
+    
     private void actionChangeDpsDate() {
         if (jbChangeDpsDate.isEnabled()) {
             if (isRowSelected()) {
+                SDataDps dps = (SDataDps) SDataUtilities.readRegistry(miClient, SDataConstants.TRN_DPS, moTablePane.getSelectedTableRow().getPrimaryKey(), SLibConstants.EXEC_MODE_SILENT);
+
+                if (dps != null && !SDataUtilities.isPeriodOpen(miClient, dps.getDate())) {
+                    miClient.showMsgBoxWarning(SLibConstants.MSG_ERR_GUI_PER_CLOSE);
+                    return;
+                }
                 if (moDialogUpdateDpsDate == null) {
                     moDialogUpdateDpsDate = new SDialogUpdateDpsDate(miClient);
                 }
@@ -3469,6 +3486,8 @@ public class SViewDps extends erp.lib.table.STableTab implements java.awt.event.
             miClient.showMsgBoxWarning(e.getMessage());
         }
     }
+    
+    // Actualizar fecha / uso CFDI de la orden de compra:
     
     private void actionAuthWebUpdateData () {
         if (jbAuthWebUpdateData.isEnabled()) {

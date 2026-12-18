@@ -28,11 +28,13 @@ import erp.mtrn.data.SDataDpsEntry;
 import erp.mtrn.data.SDataEntryDpsDpsLink;
 import erp.mtrn.data.SGuiDpsEntryPrice;
 import erp.mtrn.data.SGuiDpsLink;
+import erp.mtrn.data.STrnDpsNatureUtils;
 import erp.mtrn.data.STrnDpsUtilities;
 import java.awt.BorderLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ItemEvent;
 import java.awt.event.KeyEvent;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Vector;
@@ -45,7 +47,7 @@ import sa.lib.SLibUtils;
 
 /**
  *
- * @author Sergio Flores, Uriel Castañeda, Claudio Peña
+ * @author Sergio Flores, Uriel Castañeda, Claudio Peña, Rodrigo Ayala
  */
 public class SDialogDpsLink extends javax.swing.JDialog implements erp.lib.form.SFormInterface, java.awt.event.ActionListener, javax.swing.event.ListSelectionListener, java.awt.event.ItemListener {
 
@@ -64,6 +66,11 @@ public class SDialogDpsLink extends javax.swing.JDialog implements erp.lib.form.
     private erp.mtrn.form.SPanelDps moPanelDps;
     
     private SGuiDpsLink moGuiDpsLink;
+
+    private boolean mbValidateDpsNature; // validar la naturaleza del documento origen contra la del documento destino.
+    private int mnDpsNatureId; // naturaleza actual del documento destino.
+    private String msDpsNumber; // serie y folio actuales del documento destino, vacío si aún no tiene.
+    private String msCfdiUsage; // uso de CFDI del XML del documento destino, vacío si aún no tiene XML.
 
     /** Creates new form SDialogDpsLink */
     public SDialogDpsLink(erp.client.SClientInterface client) {
@@ -493,10 +500,57 @@ public class SDialogDpsLink extends javax.swing.JDialog implements erp.lib.form.
                 miClient.showMsgBoxWarning(validation.getMessage());
             }
         }
-        else {
+        else if (validateDpsNature()) {
             mnFormResult = SLibConstants.FORM_RESULT_OK;
             setVisible(false);
         }
+    }
+
+    /**
+     * Validar la consistencia de la naturaleza del documento origen y de sus partidas por vincular contra el documento destino.
+     *
+     * @return <code>true</code> si no hay inconsistencias o si el usuario decidió continuar; <code>false</code> en caso contrario.
+     */
+    @SuppressWarnings("unchecked")
+    private boolean validateDpsNature() {
+        if (!mbValidateDpsNature) {
+            return true;
+        }
+
+        ArrayList<SDataDpsEntry> entries = new ArrayList<>();
+
+        for (SDataEntryDpsDpsLink entryLink : (Vector<SDataEntryDpsDpsLink>) getValue(SDataConstants.TRNX_DPS_DES)) {
+            for (SDataDpsEntry entry : moParamDpsSource.getDbmsDpsEntries()) {
+                if (SLibUtilities.compareKeys(entryLink.getDpsEntryKey(), entry.getPrimaryKey())) {
+                    entries.add(entry);
+                    break;
+                }
+            }
+        }
+
+        try (Statement statement = miClient.getSession().getStatement().getConnection().createStatement()) {
+            ArrayList<String> inconsistencies = STrnDpsNatureUtils.getOrderNatureInconsistencies(statement, moParamDpsSource, entries, mnDpsNatureId, msDpsNumber, msCfdiUsage);
+
+            return STrnDpsNatureUtils.showNatureInconsistencies(miClient, "El pedido con folio <b>" + STrnDpsNatureUtils.htmlEscape(moParamDpsSource.getDpsNumber()) + "</b> tiene <b>inconsistencias en la naturaleza</b>:", inconsistencies);
+        }
+        catch (Exception e) {
+            SLibUtilities.renderException(this, e);
+            return false;
+        }
+    }
+
+    /**
+     * Activar la validación de la naturaleza del documento origen contra la del documento destino.
+     *
+     * @param dpsNatureId ID de la naturaleza actual del documento destino.
+     * @param dpsNumber Serie y folio actuales del documento destino, vacío si aún no tiene.
+     * @param cfdiUsage Uso de CFDI del XML del documento destino, vacío si aún no tiene XML.
+     */
+    public void setDestinyDpsNature(final int dpsNatureId, final String dpsNumber, final String cfdiUsage) {
+        mbValidateDpsNature = true;
+        mnDpsNatureId = dpsNatureId;
+        msDpsNumber = dpsNumber;
+        msCfdiUsage = cfdiUsage;
     }
 
     private void actionCancel() {
@@ -540,6 +594,11 @@ public class SDialogDpsLink extends javax.swing.JDialog implements erp.lib.form.
         moParamDpsSource = null;
         moGuiDpsLink = null;
         moPanelDps.setDps(null, null);
+
+        mbValidateDpsNature = false;
+        mnDpsNatureId = 0;
+        msDpsNumber = "";
+        msCfdiUsage = "";
 
         renderDpsSourceEntries();
     }

@@ -14,6 +14,7 @@ import erp.data.SDataConstantsSys;
 import erp.data.SDataUtilities;
 import erp.gui.session.SSessionCustom;
 import erp.lib.SLibConstants;
+import erp.lib.SLibTimeUtilities;
 import erp.lib.SLibUtilities;
 import erp.lib.form.SFormComponentItem;
 import erp.lib.form.SFormField;
@@ -31,17 +32,17 @@ import java.awt.event.FocusEvent;
 import java.awt.event.ItemEvent;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
-import java.text.SimpleDateFormat;
 import java.util.logging.FileHandler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
 import javax.swing.AbstractAction;
 import javax.swing.JButton;
+import sa.lib.SLibTimeUtils;
 
 /**
  *
- * @author Adrián Avilés
+ * @author Adrián Avilés, Rodrigo Ayala
  */
 public class SDialogUpdateDpsData extends javax.swing.JDialog implements erp.lib.form.SFormInterface, java.awt.event.ActionListener, java.awt.event.FocusListener, java.awt.event.ItemListener {
 
@@ -91,7 +92,7 @@ public class SDialogUpdateDpsData extends javax.swing.JDialog implements erp.lib
         jbCancel = new javax.swing.JButton();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
-        setTitle("Actualización de fechas de entrega del documento");
+        setTitle("Modificación de fecha y uso CFDI de la orden");
         setResizable(false);
         addWindowListener(new java.awt.event.WindowAdapter() {
             public void windowActivated(java.awt.event.WindowEvent evt) {
@@ -107,7 +108,7 @@ public class SDialogUpdateDpsData extends javax.swing.JDialog implements erp.lib
         jlPanelDps.setPreferredSize(new java.awt.Dimension(100, 200));
         jpDps.add(jlPanelDps, java.awt.BorderLayout.NORTH);
 
-        jpDpsLogistics.setBorder(javax.swing.BorderFactory.createTitledBorder("Fechas de entrega del documento:"));
+        jpDpsLogistics.setBorder(javax.swing.BorderFactory.createTitledBorder("Fecha y uso CFDI del documento:"));
         jpDpsLogistics.setLayout(new java.awt.BorderLayout());
 
         jPanel1.setLayout(new java.awt.GridLayout(6, 1, 0, 1));
@@ -191,7 +192,7 @@ public class SDialogUpdateDpsData extends javax.swing.JDialog implements erp.lib
         mvFields.add(moFieldDate);
         mvFields.add(moFieldFisDataCfdiUsage);
         
-        moPanelDps = new SPanelDps(miClient, "entregado");
+        moPanelDps = new SPanelDps(miClient, "");
         jpDps.remove(jlPanelDps);
         jpDps.add(moPanelDps, BorderLayout.NORTH);
 
@@ -233,7 +234,20 @@ public class SDialogUpdateDpsData extends javax.swing.JDialog implements erp.lib
 
     private void renderDpsData() {
         moFieldDate.setFieldValue(moDps.getDate() != null ? moDps.getDate() : miClient.getSessionXXX().getWorkingDate());
-        moFieldFisDataCfdiUsage.setFieldValue(moDps.getDbmsDataDpsCfd().getCfdiUsage());
+
+        // El documento puede no tener registro CFD (trn_dps_cfd), p. ej., órdenes de compra capturadas sin datos fiscales:
+        boolean hasDpsCfd = moDps.getDbmsDataDpsCfd() != null;
+        moFieldFisDataCfdiUsage.setIsMandatory(hasDpsCfd);
+        jcbFisDataCfdiUsage.setEnabled(hasDpsCfd);
+
+        if (hasDpsCfd) {
+            moFieldFisDataCfdiUsage.setFieldValue(moDps.getDbmsDataDpsCfd().getCfdiUsage());
+        }
+    }
+
+    private String getCfdiUsage() {
+        Object key = moDps.getDbmsDataDpsCfd() == null ? null : moFieldFisDataCfdiUsage.getFieldValue();
+        return key == null ? "" : key.toString();
     }
 
     private void actionDateDelivery() {
@@ -266,45 +280,73 @@ public class SDialogUpdateDpsData extends javax.swing.JDialog implements erp.lib
         }
     }
     
+    /** Recorta mensajes largos (p. ej., páginas de error del servidor) para mostrarlos en un cuadro de mensaje. */
+    private static String abbreviate(String message) {
+        final int MAX_LENGTH = 200;
+        if (message == null) {
+            return "";
+        }
+        message = message.replaceAll("\\s+", " ").trim();
+        return message.length() <= MAX_LENGTH ? message : message.substring(0, MAX_LENGTH) + "…";
+    }
+
     private boolean updateDpsDateAndCfdUse() {
         int response;
         try {
-            response = SDataUtilities.updateDpsDateAndCfdUse(miClient, moDps.getPkYearId(), moDps.getPkDocId(), moFieldDate.getDate(), moFieldFisDataCfdiUsage.getFieldValue().toString());
+            response = SDataUtilities.updateDpsDateAndCfdUse(miClient, moDps.getPkYearId(), moDps.getPkDocId(), moFieldDate.getDate(), getCfdiUsage());
+
+            if (response != SLibConstants.DB_ACTION_ANNUL_OK) {
+                // Sin actualización en la base de datos no se registra en bitácora ni se sincroniza con el portal compras:
+                miClient.showMsgBoxWarning("No fue posible modificar la fecha / uso CFDI de la orden.");
+                return false;
+            }
+
             String originalDate = miClient.getSessionXXX().getFormatters().getDbmsDateFormat().format(moDps.getDate());
             String newDate = miClient.getSessionXXX().getFormatters().getDbmsDateFormat().format(moFieldDate.getDate());
-            doLogger(moDps.getFkCompanyBranchId(), moDps.getPkYearId(), moDps.getPkDocId(), originalDate, newDate, moDps.getDbmsDataDpsCfd().getCfdiUsage(), 
-                    moFieldFisDataCfdiUsage.getFieldValue().toString(), miClient.getSession().getUser().getName());
-        } catch (Exception ex) {
+            doLogger(moDps.getFkCompanyBranchId(), moDps.getPkYearId(), moDps.getPkDocId(), originalDate, newDate,
+                    moDps.getDbmsDataDpsCfd() == null ? "" : moDps.getDbmsDataDpsCfd().getCfdiUsage(),
+                    getCfdiUsage(), miClient.getSession().getUser().getName());
+        }
+        catch (Exception ex) {
             Logger.getLogger(SDialogUpdateDpsData.class.getName()).log(Level.SEVERE, null, ex);
             SLibUtilities.printOutException(this, ex);
+            miClient.showMsgBoxWarning("No fue posible modificar la fecha / uso CFDI de la orden:\n" + ex.getMessage());
             return false;
         }
         
-        try {
-            ObjectMapper mapper = new ObjectMapper();
-            JsonNode config = mapper.readTree(SCfgUtils.getParamValue(miClient.getSession().getStatement(), SDataConstantsSys.CFG_PARAM_SWAP_SERVICES_CONFIG));
-            String baseUrl = SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_TXN_SRV, SSwapConsts.CFG_ATT_URL);
-            String url = baseUrl + "/api/update-dps-date-and-cfd-use/";
-            String jsonBody = "{"
-                    + "\"siie_dps_doc_id\":" + moDps.getPkDocId() + ", "
-                    + "\"siie_dps_year_id\":" + moDps.getPkYearId() + ", "
-                    + "\"dpsDate\":\"" + miClient.getSessionXXX().getFormatters().getDbmsDateFormat().format(moFieldDate.getDate()) + "\", "
-                    + "\"dpsCfdUse\":\"" + moFieldFisDataCfdiUsage.getFieldValue().toString()
-                    + "\"}";
-            
-            String responseBody = SExportUtils.requestSwapService("", url, SHttpConsts.METHOD_POST, jsonBody, "", "", SSwapConsts.TIME_30_SEC);
-            
-            JsonNode responseJson = mapper.readTree(responseBody);
-
-            if (responseJson.has("error")) {
-                Logger.getLogger(SDialogUpdateDpsData.class.getName()).log(Level.SEVERE, null, "Respuesta inesperada desde el servicio de portal compras: " + responseBody);
-                miClient.showMsgBoxWarning("Portal compras respondio: " + responseBody + ", queda pendiente la sincronización con el portal compras.");
-            }
-        }
-        catch (Exception ex) {
-            miClient.showMsgBoxWarning(ex.getMessage() + ". Queda pendiente la sincronización con el portal compras.");
-        }
+        boolean isLinkUp = (boolean) miClient.getSwapServicesSetting(SSwapConsts.CFG_NVP_LINK_UP);
         
+        if (isLinkUp) {
+            try {
+                ObjectMapper mapper = new ObjectMapper();
+                JsonNode config = mapper.readTree(SCfgUtils.getParamValue(miClient.getSession().getStatement(), SDataConstantsSys.CFG_PARAM_SWAP_SERVICES_CONFIG));
+                String baseUrl = SAuthJsonUtils.getValueOfElementAsText(config, SSwapConsts.CFG_OBJ_TXN_SRV, SSwapConsts.CFG_ATT_URL);
+                String url = baseUrl + "/api/update-dps-date-and-cfd-use/";
+                String jsonBody = "{"
+                        + "\"siie_dps_doc_id\":" + moDps.getPkDocId() + ", "
+                        + "\"siie_dps_year_id\":" + moDps.getPkYearId() + ", "
+                        + "\"dpsDate\":\"" + miClient.getSessionXXX().getFormatters().getDbmsDateFormat().format(moFieldDate.getDate()) + "\", "
+                        + "\"dpsCfdUse\":\"" + getCfdiUsage()
+                        + "\"}";
+
+                String responseBody = SExportUtils.requestSwapService("", url, SHttpConsts.METHOD_POST, jsonBody, "", "", SSwapConsts.TIME_30_SEC);
+
+                JsonNode responseJson = mapper.readTree(responseBody);
+
+                if (responseJson.has("error")) {
+                    // Detalle completo a la consola; al usuario solo un resumen:
+                    SLibUtilities.printOutException(this, new Exception("Respuesta inesperada desde el servicio de portal compras: " + responseBody));
+                    miClient.showMsgBoxWarning("El portal compras respondió con error: " + abbreviate(responseJson.get("error").asText()) + "\n"
+                            + "Queda pendiente la sincronización con el portal compras.");
+                }
+            }
+            catch (Exception ex) {
+                // Detalle completo a la consola; al usuario solo un resumen:
+                SLibUtilities.printOutException(this, ex);
+                miClient.showMsgBoxWarning("No fue posible sincronizar con el portal compras: " + abbreviate(ex.getMessage()) + "\n"
+                        + "Queda pendiente la sincronización con el portal compras.");
+            }
+        }  
         return response == SLibConstants.DB_ACTION_ANNUL_OK;
     }
 
@@ -399,11 +441,25 @@ public class SDialogUpdateDpsData extends javax.swing.JDialog implements erp.lib
                 return validation;
             }
             
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy");
-            int year = Integer.parseInt(sdf.format(moFieldDate.getDate()));
-            if (year != moDps.getPkYearId()) {
-                validation.setMessage(SLibConstants.MSG_ERR_GUI_PER_CLOSE + " (" + moFieldDate.getString() + ")");
+            int[] currentYearMonth = SLibTimeUtilities.digestYearMonth(moDps.getDate());
+            int[] newYearMonth = SLibTimeUtilities.digestYearMonth(moFieldDate.getDate());
+
+            if (newYearMonth[0] != moDps.getPkYearId()) {
+                validation.setMessage("La nueva fecha (" + moFieldDate.getString() + ") debe pertenecer al mismo año del documento (" + moDps.getPkYearId() + ").");
                 validation.setComponent(jftDate);
+            }
+            else if (newYearMonth[0] != currentYearMonth[0] || newYearMonth[1] != currentYearMonth[1]) {
+                validation.setMessage("La nueva fecha (" + moFieldDate.getString() + ") debe pertenecer al mismo mes de la fecha actual del documento (" +
+                        miClient.getSessionXXX().getFormatters().getDateFormat().format(moDps.getDate()) + ").");
+                validation.setComponent(jftDate);
+            }
+            else {
+                String currentCfdiUsage = moDps.getDbmsDataDpsCfd() == null || moDps.getDbmsDataDpsCfd().getCfdiUsage() == null ? "" : moDps.getDbmsDataDpsCfd().getCfdiUsage();
+
+                if (SLibTimeUtils.isSameDate(moDps.getDate(), moFieldDate.getDate()) && currentCfdiUsage.equals(getCfdiUsage())) {
+                    validation.setMessage("No hay cambios por guardar: la fecha y el uso CFDI son iguales a los actuales del documento.");
+                    validation.setComponent(jftDate);
+                }
             }
         }
 

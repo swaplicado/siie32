@@ -73,7 +73,7 @@ import sa.lib.xml.SXmlElement;
 
 /**
  *
- * @author Juan Barajas, Alfredo Pérez, Isabel Servín, Adrián Avilés, Sergio Flores, Edwin Carmona
+ * @author Juan Barajas, Alfredo Pérez, Isabel Servín, Adrián Avilés, Sergio Flores, Edwin Carmona, Rodrigo Ayala
  */
 public class SDbBankLayout extends SDbRegistryUser {
     
@@ -131,6 +131,7 @@ public class SDbBankLayout extends SDbRegistryUser {
     
     protected String msAuxLayoutPath;
     protected ArrayList<SLayoutBankPaymentRow> maAuxLayoutBankPaymentRows; // once bank layout created, for processing or accounting it
+    protected ArrayList<SLayoutBankPaymentRow> maAuxLayoutBankPaymentRowsRemoved; // transferencias que deben eliminarse del layout bancario al contabilizarlas
     protected ArrayList<SLayoutBankXmlRow> maAuxLayoutBankXmlRows;
     protected ArrayList<SLayoutBankRecord> maAuxLayoutBankRecords;
     
@@ -1023,7 +1024,13 @@ public class SDbBankLayout extends SDbRegistryUser {
                                 dsm.setDbmsErpDecimalsValue(((SDataParamsErp) session.getConfigSystem()).getDecimalsValue()); // PRESERVE!!!
                                 dsm.setDbmsIsRecordSaved(false);
 
-                                dsm = (SDataDsm) ((SClientInterface) session.getClient()).getGuiModule(SDataConstants.MOD_FIN).processRegistry(dsm);
+                                // Procesar localmente, con la conexión de la transacción en curso, y no en el servidor (con otra conexión),
+                                // para que el cálculo de los saldos de impuestos considere los cambios aún no confirmados de esta transacción:
+                                dsm.setFkUserEditId(session.getUser().getPkUserId());
+                                if (dsm.process(session.getStatement().getConnection()) != SLibConstants.DB_ACTION_PROCESS_OK) {
+                                    throw new Exception("No fue posible generar las partidas contables del pago del documento '" + layoutBankDps.getDps().getDpsNumber() + "'."
+                                            + (dsm.getDbmsError() == null || dsm.getDbmsError().isEmpty() ? "" : "\n" + dsm.getDbmsError()));
+                                }
                                 SDataRecord recordDsm = dsm.getDbmsRecord();
 
                                 String reference = layoutBankDps.getDps().getDpsNumber();
@@ -1147,6 +1154,13 @@ public class SDbBankLayout extends SDbRegistryUser {
     }
     
     private void processLayoutBankRecords(final SGuiSession session) throws Exception {
+        // Inicializar en la conexión de la transacción en curso las variables de usuario de MySQL que requieren los procedimientos almacenados
+        // invocados al generar las partidas contables (p. ej., trn_dps_bal_get, invocado por SDataDsm.process()),
+        // tal como se inicializan en la conexión del servidor (SSessionServer):
+        for (String setting : SDataConstantsSys.DB_SETTINGS) {
+            session.getStatement().execute(setting);
+        }
+
         for (SLayoutBankRecord layoutBankRecord : maAuxLayoutBankRecords) {
             SDataRecord record = createRecord(session, layoutBankRecord);
             
@@ -1199,7 +1213,9 @@ public class SDbBankLayout extends SDbRegistryUser {
                     SLayoutBankPayment layoutBankPaymentToApply = paymentRow.getLayoutBankPayment().clone();
                     
                     layoutBankPaymentToApply.setAction(SLayoutBankPayment.ACTION_PAY_APPLY);
-                    
+
+                    found = false; // reiniciar, porque pudo quedar encendido al quitar el pago de la póliza anterior (cambio de póliza)
+
                     for (SLayoutBankRecord record : maAuxLayoutBankRecords) {
                         if (SLibUtils.compareKeys(record.getLayoutBankRecordKey().getPrimaryKey(), paymentRow.getLayoutBankRecordKey().getPrimaryKey())) {
                             record.getLayoutBankPayments().add(layoutBankPaymentToApply);
@@ -1220,8 +1236,183 @@ public class SDbBankLayout extends SDbRegistryUser {
         if (!maAuxLayoutBankRecords.isEmpty()) {
             processLayoutBankRecords(session);
         }
-        
-        generateBankLayoutXml(session);
+
+        if (maAuxLayoutBankPaymentRowsRemoved.isEmpty()) {
+            generateBankLayoutXml(session);
+        }
+        else {
+            // Sacar del layout bancario las transferencias indicadas, conservando el texto del layout tal como se envió al banco:
+
+            String layoutText = msLayoutText;
+            removeLayoutBankPaymentRowsFromXmlRows();
+            generateBankLayoutXml(session);
+            msLayoutText = layoutText;
+        }
+    }
+
+    /**
+     * Valida que las transferencias por sacar del layout bancario no estén contabilizadas (ni por contabilizarse),
+     * y que en el layout bancario permanezca al menos una transferencia.
+     * @return <code>true</code> si todas las transferencias por sacar del layout bancario son válidas.
+     */
+    private boolean validateLayoutBankPaymentRowsRemoved() {
+        for (SLayoutBankPaymentRow paymentRow : maAuxLayoutBankPaymentRowsRemoved) {
+            if (paymentRow.getLayoutBankRecordKey() != null || paymentRow.getLayoutBankRecordKeyOld() != null) {
+                msQueryResult = "La transferencia de '" + paymentRow.getBizPartner() + "' está contabilizada; no puede sacarse del layout bancario.";
+                return false;
+            }
+        }
+
+        if (!maAuxLayoutBankPaymentRowsRemoved.isEmpty()) {
+            int xmlRowsRemaining = 0;
+
+            for (SLayoutBankXmlRow xmlRow : maAuxLayoutBankXmlRows) {
+                if (!isLayoutBankXmlRowOfRemovedPaymentRow(xmlRow)) {
+                    xmlRowsRemaining++;
+                }
+            }
+
+            if (xmlRowsRemaining == 0) {
+                msQueryResult = "No es posible sacar todas las transferencias del layout bancario.\nSi desea sacarlas, elimine el layout bancario.";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Verifica si el renglón XML corresponde a la transferencia proporcionada,
+     * con el mismo criterio con el que se agrupan los renglones XML en transferencias al generar el XML del layout bancario.
+     * @param xmlRow Renglón XML.
+     * @param paymentRow Transferencia.
+     * @return <code>true</code> si el renglón XML corresponde a la transferencia.
+     */
+    private boolean isLayoutBankXmlRowOfPaymentRow(final SLayoutBankXmlRow xmlRow, final SLayoutBankPaymentRow paymentRow) {
+        if (mnXtaBankPaymentTypeId == SDataConstantsSys.FINS_TP_PAY_BANK_AGREE) {
+            return xmlRow.getAgreement().trim().equals(paymentRow.getAgreement().trim()) && xmlRow.getAgreementReference().trim().equals(paymentRow.getAgreementReference().trim());
+        }
+        else {
+            return SLibUtils.compareKeys(new int[] { xmlRow.getBizPartnerBranchId(), xmlRow.getBizPartnerBranchAccountId() }, new int[] { paymentRow.getBizPartnerBranchId(), paymentRow.getBizPartnerBranchAccountId() }) &&
+                    SLibUtils.compareAmount(xmlRow.getExchangeRate() * 100, paymentRow.getExchangeRate() * 100);
+        }
+    }
+
+    /**
+     * Verifica si el renglón XML corresponde a alguna de las transferencias por sacar del layout bancario.
+     * @param xmlRow Renglón XML.
+     * @return <code>true</code> si el renglón XML corresponde a alguna de las transferencias por sacar del layout bancario.
+     */
+    private boolean isLayoutBankXmlRowOfRemovedPaymentRow(final SLayoutBankXmlRow xmlRow) {
+        for (SLayoutBankPaymentRow paymentRow : maAuxLayoutBankPaymentRowsRemoved) {
+            if (isLayoutBankXmlRowOfPaymentRow(xmlRow, paymentRow)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Quita de los renglones XML los de las transferencias por sacar del layout bancario, y actualiza los totales de documentos y monto del layout bancario.
+     * El total de transferencias se actualiza al generar el XML del layout bancario.
+     */
+    private void removeLayoutBankPaymentRowsFromXmlRows() {
+        int xmlRowsRemoved = 0;
+
+        for (int i = maAuxLayoutBankXmlRows.size() - 1; i >= 0; i--) {
+            if (isLayoutBankXmlRowOfRemovedPaymentRow(maAuxLayoutBankXmlRows.get(i))) {
+                maAuxLayoutBankXmlRows.remove(i);
+                xmlRowsRemoved++;
+            }
+        }
+
+        for (SLayoutBankPaymentRow paymentRow : maAuxLayoutBankPaymentRowsRemoved) {
+            mdAmount = SLibUtils.roundAmount(mdAmount - paymentRow.getPayment());
+        }
+
+        mnDocs = Math.max(0, mnDocs - xmlRowsRemoved);
+    }
+
+    /**
+     * Saca la transferencia del layout bancario:
+     * 1. Elimina sus pagos (tipo P) vigentes; si estaban 'operados', con estatus 'operado (en proceso)' para que se exporten como eliminados al portal de proveedores.
+     * 2. Regresa sus solicitudes de pago (tipo R) al estatus 'autorizado', para que puedan integrarse a un nuevo layout bancario
+     * (no requieren exportarse al portal de proveedores, porque su estatus 'por operarse' no se exporta y allá permanecen como autorizadas).
+     * 3. Elimina los vínculos de sus pagos y de sus solicitudes de pago con este layout bancario.
+     * @param session GUI session.
+     * @param paymentRow Transferencia por sacar del layout bancario.
+     * @throws Exception
+     */
+    private void removeLayoutBankPaymentRow(final SGuiSession session, final SLayoutBankPaymentRow paymentRow) throws Exception {
+        ArrayList<Integer> requestIds = getDistinctPaymentRequestIds(paymentRow);
+
+        if (requestIds.isEmpty()) {
+            return; // transferencia sin solicitudes de pago (pago directo de documentos), solo se saca del XML del layout bancario
+        }
+
+        String requests = joinIds(requestIds);
+        int userId = session.getUser().getPkUserId();
+        ArrayList<Integer> paymentIds = getLayoutBankPaymentRowPaymentIds(session, paymentRow, false);
+        ArrayList<Integer> paymentIdsDeleted = getLayoutBankPaymentRowPaymentIds(session, paymentRow, true); // eliminados al descontabilizar la transferencia, conservan su vínculo con el layout bancario
+
+        if (!paymentIds.isEmpty()) {
+            String payments = joinIds(paymentIds);
+
+            validatePaymentsOfLayoutBankPaymentRow(session, paymentRow, payments, "sacar del layout bancario");
+
+            // Eliminar los pagos (tipo P) vigentes:
+
+            msSql = "UPDATE " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " "
+                    + "SET b_del = 1, "
+                    + "fk_st_pay = IF(fk_st_pay IN (" + SModSysConsts.FINS_ST_PAY_EXEC + ", " + SModSysConsts.FINS_ST_PAY_EXEC_P + "), " + SModSysConsts.FINS_ST_PAY_EXEC_P + ", fk_st_pay), "
+                    + "fk_usr_upd = " + userId + ", "
+                    + "ts_usr_upd = NOW() "
+                    + "WHERE id_pay IN (" + payments + ") AND b_del = 0;";
+            session.getStatement().execute(msSql);
+        }
+
+        // Regresar las solicitudes de pago (tipo R) al estatus 'autorizado':
+
+        msSql = "UPDATE " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " AS p "
+                + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " AS b ON p.id_pay = b.id_pay AND b.id_lay_bank = " + mnPkBankLayoutId + " "
+                + "SET p.fk_st_pay = " + SModSysConsts.FINS_ST_PAY_SCHED + ", "
+                + "p.fk_usr_upd = " + userId + ", "
+                + "p.ts_usr_upd = NOW() "
+                + "WHERE p.b_del = 0 AND p.pay_tp = '" + SDbPayment.TYPE_REQUEST + "' "
+                + "AND p.fk_st_pay IN (" + SModSysConsts.FINS_ST_PAY_SUBR + ", " + SModSysConsts.FINS_ST_PAY_SUBR_P + ") "
+                + "AND p.id_pay IN (" + requests + ");";
+        session.getStatement().execute(msSql);
+
+        // Eliminar los vínculos de los pagos (tipo P), vigentes y eliminados, y de las solicitudes de pago (tipo R) con el layout bancario:
+
+        msSql = "DELETE FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " "
+                + "WHERE id_lay_bank = " + mnPkBankLayoutId + " "
+                + "AND id_pay IN (" + requests
+                + (paymentIds.isEmpty() ? "" : ", " + joinIds(paymentIds))
+                + (paymentIdsDeleted.isEmpty() ? "" : ", " + joinIds(paymentIdsDeleted)) + ");";
+        session.getStatement().execute(msSql);
+    }
+
+    /**
+     * Valida que los pagos (tipo P) de la transferencia no incluyan solicitudes de pago (tipo R) de otras transferencias del layout bancario.
+     * @param session GUI session.
+     * @param paymentRow Transferencia.
+     * @param payments IDs de los pagos (tipo P) de la transferencia, separados por comas.
+     * @param action Acción que se pretende realizar sobre la transferencia, para el mensaje de error (p. ej., "descontabilizar").
+     * @throws Exception Si los pagos incluyen solicitudes de pago de otras transferencias.
+     */
+    private void validatePaymentsOfLayoutBankPaymentRow(final SGuiSession session, final SLayoutBankPaymentRow paymentRow, final String payments, final String action) throws Exception {
+        String sql = "SELECT COUNT(*) "
+                + "FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_ETY) + " "
+                + "WHERE id_pay IN (" + payments + ") "
+                + "AND COALESCE(fk_pay_req_n, 0) > 0 AND fk_pay_req_n NOT IN (" + joinIds(getDistinctPaymentRequestIds(paymentRow)) + ");";
+        try (ResultSet resultSet = session.getDatabase().getConnection().createStatement().executeQuery(sql)) {
+            if (resultSet.next() && resultSet.getInt(1) > 0) {
+                throw new Exception("No es posible " + action + " la transferencia de '" + paymentRow.getBizPartner() + "',\n"
+                        + "porque su pago incluye solicitudes de pago de otras transferencias del layout bancario.");
+            }
+        }
     }
     
     private boolean validateLayoutBankRecordsPeriods(final SGuiSession session) throws Exception {
@@ -1248,10 +1439,177 @@ public class SDbBankLayout extends SDbRegistryUser {
                 }
             }
         }
-        
+
         return true;
     }
-    
+
+    /**
+     * Valida que las transferencias por contabilizar tengan un pago (tipo P) que aplicar:
+     * vigente, o bien, eliminado al descontabilizar la transferencia previamente en este layout bancario (que se reactivará al contabilizarla de nuevo).
+     * @param session GUI session.
+     * @return <code>true</code> si todas las transferencias por contabilizar tienen un pago (tipo P) que aplicar.
+     * @throws Exception
+     */
+    private boolean validateLayoutBankPaymentRowsWithPayment(final SGuiSession session) throws Exception {
+        for (SLayoutBankPaymentRow paymentRow : maAuxLayoutBankPaymentRows) {
+            if (paymentRow.getLayoutBankRecordKey() != null && paymentRow.getLayoutBankRecordKeyOld() == null && !getDistinctPaymentRequestIds(paymentRow).isEmpty()) {
+                // Transferencia por contabilizar con solicitudes de pago, debe tener un pago (tipo P) vigente o reactivable:
+
+                if (getLayoutBankPaymentRowPaymentIds(session, paymentRow, false).isEmpty() && getLayoutBankPaymentRowPaymentIds(session, paymentRow, true).isEmpty()) {
+                    msQueryResult = "La transferencia de '" + paymentRow.getBizPartner() + "' no tiene un pago (tipo P) que pueda aplicarse;\n"
+                            + "no puede volver a contabilizarse en este layout bancario.\n"
+                            + "Si desea intentar pagarla de nuevo, sáquela del layout bancario.";
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Obtiene los IDs, sin repetir, de las solicitudes de pago (tipo R) de la transferencia.
+     * @param paymentRow Transferencia.
+     * @return Lista de IDs de solicitudes de pago, sin repetir.
+     */
+    private ArrayList<Integer> getDistinctPaymentRequestIds(final SLayoutBankPaymentRow paymentRow) {
+        ArrayList<Integer> requestIds = new ArrayList<>();
+
+        if (paymentRow.getPaymentIds() != null) {
+            for (Integer requestId : paymentRow.getPaymentIds()) {
+                if (requestId != null && requestId > 0 && !requestIds.contains(requestId)) {
+                    requestIds.add(requestId);
+                }
+            }
+        }
+
+        return requestIds;
+    }
+
+    /**
+     * Une los IDs proporcionados en un texto separado por comas, para consultas SQL.
+     * @param ids Lista de IDs.
+     * @return Texto con los IDs separados por comas.
+     */
+    private static String joinIds(final ArrayList<Integer> ids) {
+        return ids.stream().map(String::valueOf).collect(Collectors.joining(","));
+    }
+
+    /**
+     * Verifica si el pago (tipo P) corresponde a la transferencia proporcionada:
+     * por sus solicitudes de pago (tipo R), o bien, si el pago no tiene partidas con solicitud de pago, por la cuenta bancaria del beneficiario.
+     * @param payment Pago (tipo P).
+     * @param paymentRow Transferencia.
+     * @return <code>true</code> si el pago corresponde a la transferencia.
+     */
+    private boolean isPaymentOfLayoutBankPaymentRow(final SDbPayment payment, final SLayoutBankPaymentRow paymentRow) {
+        ArrayList<Integer> requestIds = getDistinctPaymentRequestIds(paymentRow);
+        boolean hasEntriesWithRequest = false;
+
+        for (SDbPaymentEntry entry : payment.getChildEntries()) {
+            if (entry.getFkPaymentRequestId_n() > 0) {
+                hasEntriesWithRequest = true;
+
+                if (requestIds.contains(entry.getFkPaymentRequestId_n())) {
+                    return true;
+                }
+            }
+        }
+
+        if (!hasEntriesWithRequest && !requestIds.isEmpty() && paymentRow.getLayoutBankPayment() != null) {
+            int[] bankAccountKey = paymentRow.getLayoutBankPayment().getBizPartnerBranchBankAccountKey();
+
+            return payment.getFkBeneficiaryBankBizParterBranchId_n() == bankAccountKey[0] && payment.getFkBeneficiaryBankAccountCashId_n() == bankAccountKey[1];
+        }
+
+        return false;
+    }
+
+    /**
+     * Obtiene los IDs de los pagos (tipo P) de la transferencia, vinculados a este layout bancario:
+     * por sus solicitudes de pago (tipo R), o bien, si los pagos no tienen partidas con solicitud de pago, por la cuenta bancaria del beneficiario.
+     * @param session GUI session.
+     * @param paymentRow Transferencia.
+     * @param deleted Si es <code>false</code>, obtiene los pagos vigentes;
+     * si es <code>true</code>, obtiene los pagos eliminados al descontabilizar la transferencia (eliminados con estatus 'operado' u 'operado (en proceso)'), que pueden reactivarse.
+     * @return Lista de IDs de pagos (tipo P) de la transferencia; vacía si la transferencia no tiene solicitudes de pago.
+     * @throws Exception
+     */
+    private ArrayList<Integer> getLayoutBankPaymentRowPaymentIds(final SGuiSession session, final SLayoutBankPaymentRow paymentRow, final boolean deleted) throws Exception {
+        String sqlStatus = !deleted ? "p.b_del = 0 " :
+                "p.b_del = 1 AND p.fk_st_pay IN (" + SModSysConsts.FINS_ST_PAY_EXEC + ", " + SModSysConsts.FINS_ST_PAY_EXEC_P + ") ";
+        ArrayList<Integer> paymentIds = new ArrayList<>();
+        ArrayList<Integer> requestIds = getDistinctPaymentRequestIds(paymentRow);
+
+        if (requestIds.isEmpty()) {
+            return paymentIds; // transferencia sin solicitudes de pago (pago directo de documentos), no tiene pago (tipo P)
+        }
+
+        String sql = "SELECT DISTINCT p.id_pay "
+                + "FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " AS p "
+                + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " AS b ON p.id_pay = b.id_pay AND b.id_lay_bank = " + mnPkBankLayoutId + " "
+                + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_ETY) + " AS pe ON p.id_pay = pe.id_pay "
+                + "WHERE " + sqlStatus + "AND p.pay_tp = '" + SDbPayment.TYPE_PAYMENT + "' "
+                + "AND pe.fk_pay_req_n IN (" + joinIds(requestIds) + ");";
+        try (ResultSet resultSet = session.getDatabase().getConnection().createStatement().executeQuery(sql)) {
+            while (resultSet.next()) {
+                paymentIds.add(resultSet.getInt(1));
+            }
+        }
+
+        if (paymentIds.isEmpty() && paymentRow.getLayoutBankPayment() != null) {
+            // Respaldo: pagos (tipo P) sin partidas con solicitud de pago, identificados por la cuenta bancaria del beneficiario de la transferencia:
+
+            int[] bankAccountKey = paymentRow.getLayoutBankPayment().getBizPartnerBranchBankAccountKey();
+
+            sql = "SELECT p.id_pay "
+                    + "FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " AS p "
+                    + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " AS b ON p.id_pay = b.id_pay AND b.id_lay_bank = " + mnPkBankLayoutId + " "
+                    + "WHERE " + sqlStatus + "AND p.pay_tp = '" + SDbPayment.TYPE_PAYMENT + "' "
+                    + "AND p.fk_ben_bank_cob_n = " + bankAccountKey[0] + " AND p.fk_ben_bank_acc_cash_n = " + bankAccountKey[1] + " "
+                    + "AND NOT EXISTS (SELECT 1 FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_ETY) + " AS pe "
+                    + "WHERE pe.id_pay = p.id_pay AND COALESCE(pe.fk_pay_req_n, 0) > 0);";
+            try (ResultSet resultSet = session.getDatabase().getConnection().createStatement().executeQuery(sql)) {
+                while (resultSet.next()) {
+                    paymentIds.add(resultSet.getInt(1));
+                }
+            }
+        }
+
+        return paymentIds;
+    }
+
+    /**
+     * Libera la transferencia descontabilizada:
+     * Elimina su pago (tipo P), con estatus 'operado (en proceso)' para que se exporte como eliminado al portal de proveedores.
+     * Su pago (tipo P) conserva su vínculo con este layout bancario, para reactivarlo si la transferencia se contabiliza de nuevo en este layout bancario.
+     * Sus solicitudes de pago (tipo R) permanecen vinculadas al layout bancario.
+     * @param session GUI session.
+     * @param paymentRow Transferencia descontabilizada.
+     * @throws Exception
+     */
+    private void releaseLayoutBankPaymentRow(final SGuiSession session, final SLayoutBankPaymentRow paymentRow) throws Exception {
+        ArrayList<Integer> paymentIds = getLayoutBankPaymentRowPaymentIds(session, paymentRow, false);
+
+        if (paymentIds.isEmpty()) {
+            return; // transferencia sin pago (tipo P) vigente que eliminar
+        }
+
+        String payments = joinIds(paymentIds);
+
+        validatePaymentsOfLayoutBankPaymentRow(session, paymentRow, payments, "descontabilizar");
+
+        // Eliminar los pagos (tipo P), con estatus 'operado (en proceso)' para que se exporten como eliminados al portal de proveedores:
+
+        msSql = "UPDATE " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " "
+                + "SET b_del = 1, "
+                + "fk_st_pay = " + SModSysConsts.FINS_ST_PAY_EXEC_P + ", "
+                + "fk_usr_upd = " + session.getUser().getPkUserId() + ", "
+                + "ts_usr_upd = NOW() "
+                + "WHERE id_pay IN (" + payments + ") AND b_del = 0;";
+        session.getStatement().execute(msSql);
+    }
+
     /*
      * Public methods
      */
@@ -1343,6 +1701,7 @@ public class SDbBankLayout extends SDbRegistryUser {
     public String getAuxLayoutPath() { return msAuxLayoutPath; }
     
     public ArrayList<SLayoutBankPaymentRow> getAuxLayoutBankPaymentRows() { return maAuxLayoutBankPaymentRows; }
+    public ArrayList<SLayoutBankPaymentRow> getAuxLayoutBankPaymentRowsRemoved() { return maAuxLayoutBankPaymentRowsRemoved; }
     public ArrayList<SLayoutBankXmlRow> getAuxLayoutBankXmlRows() { return maAuxLayoutBankXmlRows; }
     public ArrayList<SLayoutBankRecord> getAuxLayoutBankRecords() { return maAuxLayoutBankRecords; }
     
@@ -2133,6 +2492,7 @@ public class SDbBankLayout extends SDbRegistryUser {
         
         msAuxLayoutPath = "";    
         maAuxLayoutBankPaymentRows = new ArrayList<>();
+        maAuxLayoutBankPaymentRowsRemoved = new ArrayList<>();
         maAuxLayoutBankXmlRows = new ArrayList<>();
         maAuxLayoutBankRecords = new ArrayList<>();
         
@@ -2291,24 +2651,53 @@ public class SDbBankLayout extends SDbRegistryUser {
             if (can) {
                 can = validateLayoutBankPaymentDpsStatus(/*session*/);
             }
+
+            if (can && mbIsForAcc) {
+                can = validateLayoutBankPaymentRowsWithPayment(session);
+            }
+
+            if (can && mbIsForAcc) {
+                can = validateLayoutBankPaymentRowsRemoved();
+            }
         }
-        
+
         return can;
     }
     
     @Override
     public boolean canDelete(final SGuiSession session) throws SQLException, Exception {
-        boolean can = super.canSave(session);
-        
+        boolean can = super.canDelete(session);
+
+        if (can && mbDeleted) {
+            // No se permite reactivar un layout bancario eliminado, porque no es posible garantizar que sus solicitudes de pago originales puedan volver a integrarse a él sin inconsistencias:
+            can = false;
+            msQueryResult = "El layout bancario ya está eliminado; no puede reactivarse.";
+        }
+
         if (can) {
             can = validateLayoutBankRecordsPeriods(session);
-            
+
             if (can && mnTransfersPayed > 0) {
                 can = false;
                 msQueryResult = "¡Existen documentos con pagos aplicados!";
             }
         }
-        
+
+        if (can) {
+            // Validar que los pagos (tipo P) del layout bancario solo tengan estatus 'en tesorería'; 'operado' u 'operado (en proceso) para los que fueron descontabilizados antes de la actualización'
+            msSql = "SELECT COUNT(*) "
+                    + "FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " AS p "
+                    + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " AS b ON p.id_pay = b.id_pay AND b.id_lay_bank = " + mnPkBankLayoutId + " "
+                    + "WHERE p.b_del = 0 AND p.pay_tp = '" + SDbPayment.TYPE_PAYMENT + "' "
+                    + "AND p.fk_st_pay NOT IN (" + SModSysConsts.FINS_ST_PAY_IN_TREAS + ", " + SModSysConsts.FINS_ST_PAY_EXEC + ", " + SModSysConsts.FINS_ST_PAY_EXEC_P + ");";
+            try (ResultSet resultSet = session.getDatabase().getConnection().createStatement().executeQuery(msSql)) {
+                if (resultSet.next() && resultSet.getInt(1) > 0) {
+                    can = false;
+                    msQueryResult = "¡Existen pagos del layout bancario con estatus que no permite su eliminación (p. ej., cancelado o comprobado)!";
+                }
+            }
+        }
+
         return can;
     }
     
@@ -2460,10 +2849,61 @@ public class SDbBankLayout extends SDbRegistryUser {
             Calendar cal = Calendar.getInstance();
             cal.setTime(mtDateLayout);
             int finYear = cal.get(Calendar.YEAR);
+
+            // Identificar las transferencias contabilizadas (recién contabilizadas o con cambio de póliza), y liberar las transferencias descontabilizadas:
+
+            ArrayList<SLayoutBankPaymentRow> paymentRowsApplied = new ArrayList<>();
+
+            for (SLayoutBankPaymentRow paymentRow : maAuxLayoutBankPaymentRows) {
+                if (paymentRow.getLayoutBankRecordKey() != null) {
+                    // Transferencia contabilizada (recién contabilizada o con cambio de póliza):
+                    paymentRowsApplied.add(paymentRow);
+                }
+                else if (paymentRow.getLayoutBankRecordKeyOld() != null) {
+                    // Transferencia descontabilizada (sin póliza actual, pero con póliza anterior):
+                    releaseLayoutBankPaymentRow(session, paymentRow);
+                }
+            }
+
+            // Sacar del layout bancario las transferencias indicadas por el usuario
+
+            for (SLayoutBankPaymentRow paymentRow : maAuxLayoutBankPaymentRowsRemoved) {
+                removeLayoutBankPaymentRow(session, paymentRow);
+            }
+
+            // Identificar los pagos (tipo P) por aplicar de las transferencias contabilizadas:
+
+            ArrayList<SDbPayment> paymentsToApply = new ArrayList<>();
+
             for (SDbPayment oPay : maAuxNewPayments) {
+                for (SLayoutBankPaymentRow paymentRow : paymentRowsApplied) {
+                    if (isPaymentOfLayoutBankPaymentRow(oPay, paymentRow)) {
+                        paymentsToApply.add(oPay);
+                        break;
+                    }
+                }
+                // los pagos de transferencias no contabilizadas se conservan 'en tesorería'
+            }
+
+            // Sus pagos eliminados al descontabilizarlas previamente en este layout bancario, que se reactivan, si no tienen pago vigente:
+
+            for (SLayoutBankPaymentRow paymentRow : paymentRowsApplied) {
+                if (paymentRow.getLayoutBankRecordKeyOld() == null && getLayoutBankPaymentRowPaymentIds(session, paymentRow, false).isEmpty()) {
+                    for (Integer paymentId : getLayoutBankPaymentRowPaymentIds(session, paymentRow, true)) {
+                        SDbPayment oPay = new SDbPayment();
+                        oPay.read(session, new int[] { paymentId });
+                        oPay.setDeleted(false);
+                        paymentsToApply.add(oPay);
+                    }
+                }
+            }
+
+            // Cambiar a estatus 'operado (en proceso)' los pagos (tipo P) por aplicar, para que se exporten al portal:
+
+            for (SDbPayment oPay : paymentsToApply) {
                 oPay.setFkStatusPaymentId(SModSysConsts.FINS_ST_PAY_EXEC_P);
                 oPay.save(session);
-                
+
                 for (SDbPaymentEntry oEty : oPay.getChildEntries()) {
                     if (oEty.getFkDocYearId_n() > 0 && oEty.getFkDocDocId_n() > 0) {
                         int inst = SPaymentUtils.getDpsNumInstallments(session.getStatement().getConnection().createStatement(), 
@@ -2577,7 +3017,11 @@ public class SDbBankLayout extends SDbRegistryUser {
         for (SLayoutBankPaymentRow child : maAuxLayoutBankPaymentRows) {
             registry.getAuxLayoutBankPaymentRows().add(child.clone());
         }
-        
+
+        for (SLayoutBankPaymentRow child : maAuxLayoutBankPaymentRowsRemoved) {
+            registry.getAuxLayoutBankPaymentRowsRemoved().add(child.clone());
+        }
+
         for (SLayoutBankXmlRow child : maAuxLayoutBankXmlRows) {
             registry.getAuxLayoutBankXmlRows().add(child.clone());
         }
@@ -2604,40 +3048,52 @@ public class SDbBankLayout extends SDbRegistryUser {
         initQueryMembers();
         mnQueryResultId = SDbConsts.SAVE_ERROR;
 
-        mbDeleted = !mbDeleted;
+        mbDeleted = true; // un layout bancario eliminado no puede reactivarse
         mnFkUserUpdateId = session.getUser().getPkUserId();
 
         msSql = "UPDATE " + getSqlTable() + " SET " +
-                "b_del = " + (mbDeleted ? 1 : 0) + ", " +
+                "b_del = 1, " +
                 "fk_usr_upd = " + mnFkUserUpdateId + ", " +
                 "ts_usr_upd = NOW() " +
                 getSqlWhere();
 
         session.getStatement().execute(msSql);
-        
-        msSql = "SELECT p.id_pay "
-                + "FROM fin_pay AS p "
-                + "INNER JOIN fin_pay_lay_bank AS b ON p.id_pay = b.id_pay AND b.id_lay_bank = " + mnPkBankLayoutId + " "
-                + "WHERE p.fk_st_pay = " + SModSysConsts.FINS_ST_PAY_IN_TREAS + " AND p.pay_tp = 'P';";
-        try (ResultSet resultSet = session.getDatabase().getConnection().createStatement().executeQuery(msSql)) {
-            while (resultSet.next()) {
-                SDbPayment payment = (SDbPayment) session.readRegistry(SModConsts.FIN_PAY, new int[] { resultSet.getInt(1) });
-                payment.delete(session);
-            }
-        }
-        
-        msSql = "SELECT p.id_pay "
-                + "FROM fin_pay AS p "
-                + "INNER JOIN fin_pay_lay_bank AS b ON p.id_pay = b.id_pay AND b.id_lay_bank = " + mnPkBankLayoutId + " "
-                + "WHERE p.fk_st_pay IN (" + SModSysConsts.FINS_ST_PAY_SUBR + ", " + SModSysConsts.FINS_ST_PAY_SUBR_P + ") "
-                + "AND p.pay_tp = 'R';";
-        try (ResultSet resultSet = session.getDatabase().getConnection().createStatement().executeQuery(msSql)) {
-            while (resultSet.next()) {
-                SDbPayment payment = (SDbPayment) session.readRegistry(SModConsts.FIN_PAY, new int[] { resultSet.getInt(1) });
-                payment.updatePaymentStatus(session, SModSysConsts.FINS_ST_PAY_SCHED);
-            }
-        }
-        
+
+        // Eliminar los pagos (tipo P) 'en tesorería' del layout bancario:
+        msSql = "UPDATE " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " AS p "
+                + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " AS b ON p.id_pay = b.id_pay AND b.id_lay_bank = " + mnPkBankLayoutId + " "
+                + "SET p.b_del = 1, "
+                + "p.fk_usr_upd = " + mnFkUserUpdateId + ", "
+                + "p.ts_usr_upd = NOW() "
+                + "WHERE p.b_del = 0 AND p.pay_tp = '" + SDbPayment.TYPE_PAYMENT + "' "
+                + "AND p.fk_st_pay = " + SModSysConsts.FINS_ST_PAY_IN_TREAS + ";";
+        session.getStatement().execute(msSql);
+
+        // Eliminar los pagos (tipo P) 'operados' del layout bancario, con estatus 'operado (en proceso)' para que se exporten portal:
+        msSql = "UPDATE " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " AS p "
+                + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " AS b ON p.id_pay = b.id_pay AND b.id_lay_bank = " + mnPkBankLayoutId + " "
+                + "SET p.b_del = 1, "
+                + "p.fk_st_pay = " + SModSysConsts.FINS_ST_PAY_EXEC_P + ", "
+                + "p.fk_usr_upd = " + mnFkUserUpdateId + ", "
+                + "p.ts_usr_upd = NOW() "
+                + "WHERE p.b_del = 0 AND p.pay_tp = '" + SDbPayment.TYPE_PAYMENT + "' "
+                + "AND p.fk_st_pay IN (" + SModSysConsts.FINS_ST_PAY_EXEC + ", " + SModSysConsts.FINS_ST_PAY_EXEC_P + ");";
+        session.getStatement().execute(msSql);
+
+        // Regresar las solicitudes de pago (tipo R) del layout bancario al estatus 'autorizado':
+        msSql = "UPDATE " + SModConsts.TablesMap.get(SModConsts.FIN_PAY) + " AS p "
+                + "INNER JOIN " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " AS b ON p.id_pay = b.id_pay AND b.id_lay_bank = " + mnPkBankLayoutId + " "
+                + "SET p.fk_st_pay = " + SModSysConsts.FINS_ST_PAY_SCHED + ", "
+                + "p.fk_usr_upd = " + mnFkUserUpdateId + ", "
+                + "p.ts_usr_upd = NOW() "
+                + "WHERE p.b_del = 0 AND p.pay_tp = '" + SDbPayment.TYPE_REQUEST + "' "
+                + "AND p.fk_st_pay IN (" + SModSysConsts.FINS_ST_PAY_SUBR + ", " + SModSysConsts.FINS_ST_PAY_SUBR_P + ");";
+        session.getStatement().execute(msSql);
+
+        // Eliminar todos los vínculos de pagos y solicitudes de pago con el layout bancario:
+        msSql = "DELETE FROM " + SModConsts.TablesMap.get(SModConsts.FIN_PAY_LAY_BANK) + " WHERE id_lay_bank = " + mnPkBankLayoutId + ";";
+        session.getStatement().execute(msSql);
+
         mnQueryResultId = SDbConsts.SAVE_OK;
     }
 }

@@ -16,6 +16,12 @@ import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Vector;
 
+/* IMPORTANT:
+ * Every single change made to the definition of this class' table must be updated also in the following class:
+ * - erp.mfin.data.SDataRecordEntry
+ * All of them also make raw SQL insertions.
+ */
+
 /**
  *
  * @author Sergio Flores
@@ -118,6 +124,7 @@ public class SDataFiscalYearOpening extends erp.lib.data.SDataRegistry implement
                     "NULL, NULL, " +    // DIOG
                     "NULL, NULL, " +    // manufacturing order
                     "NULL, " +          // CFD
+                    "NULL, " +          // initiative
                     "NULL, " +          // group of indirect costs
                     "NULL, " +          // payroll (former)
                     "NULL, " +          // payroll

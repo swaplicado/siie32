@@ -117,19 +117,19 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         moRadFilterUnionAll = new sa.lib.gui.bean.SBeanFieldRadio();
         jlFilterUnionHelp = new javax.swing.JLabel();
         jpSettings24 = new javax.swing.JPanel();
-        jlUpdateMode = new javax.swing.JLabel();
+        jlMode = new javax.swing.JLabel();
         moRadModeBenefits = new sa.lib.gui.bean.SBeanFieldRadio();
         moRadModeAssignation = new sa.lib.gui.bean.SBeanFieldRadio();
         moDateAssignation = new sa.lib.gui.bean.SBeanFieldDate();
-        jlUpdateModeHelp = new javax.swing.JLabel();
+        jlModeHelp = new javax.swing.JLabel();
         jpSettings25 = new javax.swing.JPanel();
         jlUpdateModeAssignationRestrict = new javax.swing.JLabel();
         moBoolUpdateModeAssignationRestrict = new sa.lib.gui.bean.SBeanFieldBoolean();
         jpSettings26 = new javax.swing.JPanel();
-        jbContinue = new javax.swing.JButton();
+        jbShow = new javax.swing.JButton();
         jbRestart = new javax.swing.JButton();
         jlDummy1 = new javax.swing.JLabel();
-        jlUpdateModeHelpComp = new javax.swing.JLabel();
+        jlModeHelpComp = new javax.swing.JLabel();
         jpEmployees = new javax.swing.JPanel();
         jpEmployeesGrid = new javax.swing.JPanel();
         jpEmployeesStats = new javax.swing.JPanel();
@@ -154,6 +154,8 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         moRadUpdateUnset = new sa.lib.gui.bean.SBeanFieldRadio();
         moRadUpdateSet = new sa.lib.gui.bean.SBeanFieldRadio();
         moRadUpdateAll = new sa.lib.gui.bean.SBeanFieldRadio();
+        jlUpdateHelpHint = new javax.swing.JLabel();
+        jlUpdateHelp = new javax.swing.JLabel();
 
         jpMain.setLayout(new java.awt.BorderLayout());
 
@@ -229,7 +231,7 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
 
         jpSettings.add(jpSettings1, java.awt.BorderLayout.WEST);
 
-        jpSettings2.setBorder(javax.swing.BorderFactory.createTitledBorder("Filtro y modo de asignación:"));
+        jpSettings2.setBorder(javax.swing.BorderFactory.createTitledBorder("Filtrado de empleados y modo de asignación de la prestación:"));
         jpSettings2.setLayout(new java.awt.GridLayout(6, 1, 0, 5));
 
         jpSettings21.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
@@ -306,9 +308,9 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
 
         jpSettings24.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jlUpdateMode.setText("Modo asignación:*");
-        jlUpdateMode.setPreferredSize(new java.awt.Dimension(100, 23));
-        jpSettings24.add(jlUpdateMode);
+        jlMode.setText("Modo asignación:*");
+        jlMode.setPreferredSize(new java.awt.Dimension(100, 23));
+        jpSettings24.add(jlMode);
 
         bgMode.add(moRadModeBenefits);
         moRadModeBenefits.setText("Inicio prestaciones");
@@ -321,10 +323,10 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         jpSettings24.add(moRadModeAssignation);
         jpSettings24.add(moDateAssignation);
 
-        jlUpdateModeHelp.setForeground(java.awt.SystemColor.textInactiveText);
-        jlUpdateModeHelp.setText("(¿Desde cuándo?)");
-        jlUpdateModeHelp.setPreferredSize(new java.awt.Dimension(100, 23));
-        jpSettings24.add(jlUpdateModeHelp);
+        jlModeHelp.setForeground(java.awt.SystemColor.textInactiveText);
+        jlModeHelp.setText("(¿Desde cuándo?)");
+        jlModeHelp.setPreferredSize(new java.awt.Dimension(100, 23));
+        jpSettings24.add(jlModeHelp);
 
         jpSettings2.add(jpSettings24);
 
@@ -341,9 +343,9 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
 
         jpSettings26.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 5, 0));
 
-        jbContinue.setText("Continuar");
-        jbContinue.setPreferredSize(new java.awt.Dimension(100, 23));
-        jpSettings26.add(jbContinue);
+        jbShow.setText("Mostrar");
+        jbShow.setPreferredSize(new java.awt.Dimension(100, 23));
+        jpSettings26.add(jbShow);
 
         jbRestart.setText("Reiniciar");
         jbRestart.setPreferredSize(new java.awt.Dimension(100, 23));
@@ -352,10 +354,10 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         jlDummy1.setPreferredSize(new java.awt.Dimension(10, 23));
         jpSettings26.add(jlDummy1);
 
-        jlUpdateModeHelpComp.setForeground(java.awt.SystemColor.textInactiveText);
-        jlUpdateModeHelpComp.setText("(Ayuda modo asignación)");
-        jlUpdateModeHelpComp.setPreferredSize(new java.awt.Dimension(300, 23));
-        jpSettings26.add(jlUpdateModeHelpComp);
+        jlModeHelpComp.setForeground(java.awt.SystemColor.textInactiveText);
+        jlModeHelpComp.setText("(Ayuda modo asignación)");
+        jlModeHelpComp.setPreferredSize(new java.awt.Dimension(325, 23));
+        jpSettings26.add(jlModeHelpComp);
 
         jpSettings2.add(jpSettings26);
 
@@ -455,7 +457,7 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         jpUpdateOptions.setBorder(javax.swing.BorderFactory.createTitledBorder("Opciones de actualización:"));
         jpUpdateOptions.setLayout(new java.awt.BorderLayout());
 
-        jpUpdateOptions1.setLayout(new java.awt.GridLayout(3, 1, 0, 5));
+        jpUpdateOptions1.setLayout(new java.awt.GridLayout(5, 1, 0, 5));
 
         bgUpdate.add(moRadUpdateUnset);
         moRadUpdateUnset.setText("Sólo empleados sin asignación");
@@ -468,6 +470,14 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         bgUpdate.add(moRadUpdateAll);
         moRadUpdateAll.setText("Todos los empleados filtrados");
         jpUpdateOptions1.add(moRadUpdateAll);
+
+        jlUpdateHelpHint.setForeground(java.awt.SystemColor.textInactiveText);
+        jlUpdateHelpHint.setText("¿Cuáles empleados se actualizarán?:");
+        jpUpdateOptions1.add(jlUpdateHelpHint);
+
+        jlUpdateHelp.setForeground(java.awt.SystemColor.textInactiveText);
+        jlUpdateHelp.setText("Elegir una opción de actualización.");
+        jpUpdateOptions1.add(jlUpdateHelp);
 
         jpUpdateOptions.add(jpUpdateOptions1, java.awt.BorderLayout.NORTH);
 
@@ -485,8 +495,8 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
     private javax.swing.ButtonGroup bgStatus;
     private javax.swing.ButtonGroup bgUnion;
     private javax.swing.ButtonGroup bgUpdate;
-    private javax.swing.JButton jbContinue;
     private javax.swing.JButton jbRestart;
+    private javax.swing.JButton jbShow;
     private javax.swing.JLabel jlBenefitPaymentType;
     private javax.swing.JLabel jlBenefitPeriod;
     private javax.swing.JLabel jlBenefitTable;
@@ -498,15 +508,17 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
     private javax.swing.JLabel jlFilterStatusHelp;
     private javax.swing.JLabel jlFilterUnion;
     private javax.swing.JLabel jlFilterUnionHelp;
+    private javax.swing.JLabel jlMode;
+    private javax.swing.JLabel jlModeHelp;
+    private javax.swing.JLabel jlModeHelpComp;
     private javax.swing.JLabel jlStatsAssignationYear;
     private javax.swing.JLabel jlStatsEmployeesFiltered;
     private javax.swing.JLabel jlStatsEmployeesSet;
     private javax.swing.JLabel jlStatsEmployeesTotal;
     private javax.swing.JLabel jlStatsEmployeesUnset;
-    private javax.swing.JLabel jlUpdateMode;
+    private javax.swing.JLabel jlUpdateHelp;
+    private javax.swing.JLabel jlUpdateHelpHint;
     private javax.swing.JLabel jlUpdateModeAssignationRestrict;
-    private javax.swing.JLabel jlUpdateModeHelp;
-    private javax.swing.JLabel jlUpdateModeHelpComp;
     private javax.swing.JPanel jpEmployees;
     private javax.swing.JPanel jpEmployeesGrid;
     private javax.swing.JPanel jpEmployeesStats;
@@ -593,7 +605,7 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         moFields.addField(moRadModeAssignation);
         moFields.addField(moDateAssignation);
         moFields.addField(moBoolUpdateModeAssignationRestrict);
-        moFields.setFormButton(jbContinue);
+        moFields.setFormButton(jbShow);
         
         moRadUpdateUnset.setBooleanSettings(moRadUpdateUnset.getText(), true);
         moRadUpdateSet.setBooleanSettings(moRadUpdateSet.getText(), false);
@@ -793,7 +805,7 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         renderStats("", 0, 0, 0, 0);
     }
     
-    private void actionPerformedContinue() {
+    private void actionPerformedShow() {
         SGuiValidation validation = validateForm();
         
         if (SGuiUtils.computeValidation(miClient, validation)) {
@@ -824,7 +836,7 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
                     + SGuiConsts.MSG_CNF_CONT) == JOptionPane.YES_OPTION) {
                 mnMode = MODE_ASSIGN;
                 
-                jbContinue.setEnabled(false);
+                jbShow.setEnabled(false);
                 jbRestart.setEnabled(true);
                 
                 moFields.setFieldsEnabled(false);
@@ -848,7 +860,7 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
     private void actionPerformedRestart(final boolean requestFocus) {
         mnMode = MODE_CONFIG;
         
-        jbContinue.setEnabled(true);
+        jbShow.setEnabled(true);
         jbRestart.setEnabled(false);
         
         moFields.setFieldsEnabled(true);
@@ -899,10 +911,10 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
     
     private void itemStateChangedFilterPaymetType() {
         if (moKeyFilterPaymentType.getSelectedIndex() <= 0) {
-            jlFilterPaymentTypeHelp.setText("(Mostrar a todos)");
+            jlFilterPaymentTypeHelp.setText("(Todos los empleados)");
         }
         else {
-            jlFilterPaymentTypeHelp.setText("(Mostrar sólo a " + ((String) miClient.getSession().readField(SModConsts.HRSS_TP_PAY, moKeyFilterPaymentType.getValue(), SDbRegistry.FIELD_NAME)).toLowerCase() + ")");
+            jlFilterPaymentTypeHelp.setText("(Sólo empleados de " + ((String) miClient.getSession().readField(SModConsts.HRSS_TP_PAY, moKeyFilterPaymentType.getValue(), SDbRegistry.FIELD_NAME)).toLowerCase() + ")");
         }
     }
     
@@ -936,7 +948,7 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         }
     }
     
-    private void itemStateChangedUpdateMode() {
+    private void itemStateChangedMode() {
         if (moRadModeAssignation.isSelected()) {
             moDateAssignation.setEnabled(true);
             moDateAssignation.setValue(miClient.getSession().getCurrentDate());
@@ -953,13 +965,28 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         }
         
         if (moRadModeBenefits.isSelected()) {
-            jlUpdateModeHelpComp.setText("(Asignación: desde el inicio de la relación laboral.)");
+            jlModeHelpComp.setText("(Asignación: desde el inicio de la relación laboral)");
         }
         else if (moRadModeAssignation.isSelected()) {
-            jlUpdateModeHelpComp.setText("(Asignación: siguiente aniversario desde fecha asignación.)");
+            jlModeHelpComp.setText("(Asignación: siguiente aniversario desde la fecha de asignación)");
         }
         else {
-            jlUpdateModeHelpComp.setText("(Asignación: seleccionar una opción.)");
+            jlModeHelpComp.setText("(Asignación: seleccionar una opción)");
+        }
+    }
+    
+    private void itemStateChangedUpdate() {
+        if (moRadUpdateUnset.isSelected()) {
+            jlUpdateHelp.setText("Los que no tienen la prestación.");
+        }
+        else if (moRadUpdateSet.isSelected()) {
+            jlUpdateHelp.setText("Los que ya tienen la prestación.");
+        }
+        else if (moRadUpdateAll.isSelected()) {
+            jlUpdateHelp.setText("Todos los empleados filtrados.");
+        }
+        else {
+            jlUpdateHelp.setText("Elegir una opción de actualización.");
         }
     }
     
@@ -1030,7 +1057,8 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         itemStateChangedFilterPaymetType();
         itemStateChangedFilterStatus();
         itemStateChangedFilterUnion();
-        itemStateChangedUpdateMode();
+        itemStateChangedMode();
+        itemStateChangedUpdate();
         
         moEmployeesGrid.populateGrid(new Vector<>());
         
@@ -1039,7 +1067,7 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
     
     @Override
     public void addAllListeners() {
-        jbContinue.addActionListener(this);
+        jbShow.addActionListener(this);
         jbRestart.addActionListener(this);
         
         moKeyBenefitType.addItemListener(this);
@@ -1053,11 +1081,14 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         moRadFilterUnionAll.addItemListener(this);
         moRadModeBenefits.addItemListener(this);
         moRadModeAssignation.addItemListener(this);
+        moRadUpdateUnset.addItemListener(this);
+        moRadUpdateSet.addItemListener(this);
+        moRadUpdateAll.addItemListener(this);
     }
 
     @Override
     public void removeAllListeners() {
-        jbContinue.removeActionListener(this);
+        jbShow.removeActionListener(this);
         jbRestart.removeActionListener(this);
         
         moKeyBenefitType.removeItemListener(this);
@@ -1071,6 +1102,9 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         moRadFilterUnionAll.removeItemListener(this);
         moRadModeBenefits.removeItemListener(this);
         moRadModeAssignation.removeItemListener(this);
+        moRadUpdateUnset.removeItemListener(this);
+        moRadUpdateSet.removeItemListener(this);
+        moRadUpdateAll.removeItemListener(this);
     }
 
     @Override
@@ -1154,8 +1188,8 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
         if (e.getSource() instanceof JButton) {
             JButton button = (JButton) e.getSource();
             
-            if (button == jbContinue) {
-                actionPerformedContinue();
+            if (button == jbShow) {
+                actionPerformedShow();
             }
             else if (button == jbRestart) {
                 actionPerformedRestart(true);
@@ -1188,7 +1222,10 @@ public class SDialogBenefitTablesMassiveAssignation extends SBeanFormDialog impl
                 itemStateChangedFilterUnion();
             }
             else if (field == moRadModeBenefits|| field == moRadModeAssignation) {
-                itemStateChangedUpdateMode();
+                itemStateChangedMode();
+            }
+            else if (field == moRadUpdateUnset || field == moRadUpdateSet || field == moRadUpdateAll) {
+                itemStateChangedUpdate();
             }
         }
     }

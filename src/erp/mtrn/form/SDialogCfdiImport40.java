@@ -44,6 +44,7 @@ import erp.mitm.data.SItemUtilities;
 import erp.mod.SModConsts;
 import erp.mod.SModSysConsts;
 import erp.mod.bps.db.SBpsUtils;
+import erp.mod.trn.db.STrnUtils;
 import erp.mtrn.data.SCfdUtils;
 import erp.mtrn.data.SDataDps;
 import erp.mtrn.data.SDataDpsEntry;
@@ -52,6 +53,7 @@ import erp.mtrn.data.SDataDpsEntryTaxRow;
 import erp.mtrn.data.SDataEntryDpsDpsLink;
 import erp.mtrn.data.SRowCfdiImport40;
 import erp.mtrn.data.SRowCfdiTaxImport40;
+import erp.mtrn.data.STrnDpsNatureUtils;
 import erp.mtrn.data.STrnDpsUtilities;
 import erp.swap.form.SDialogPdfViewer;
 import erp.swap.form.SDocumentInfo;
@@ -63,6 +65,7 @@ import java.awt.event.KeyEvent;
 import java.io.File;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Vector;
@@ -81,7 +84,7 @@ import sa.lib.gui.SGuiUtils;
 /**
  * Diálogo para importar CFDI 4.0 tipo "I" en un nuevo DPS.
  * 
- * @author Isabel Servín, Sergio Flores, Claudio Peña
+ * @author Isabel Servín, Sergio Flores, Claudio Peña, Rodrigo Ayala
  */
 public class SDialogCfdiImport40 extends javax.swing.JDialog implements java.awt.event.ActionListener, javax.swing.event.ListSelectionListener, javax.swing.event.CellEditorListener {
     
@@ -2398,10 +2401,58 @@ public class SDialogCfdiImport40 extends javax.swing.JDialog implements java.awt
         return validation;
     }
     
+    /**
+     * Validar la consistencia de la naturaleza del pedido por vincular contra el uso de CFDI del XML y los ítems e ítems de referencia elegidos para cada concepto del CFDI.
+     * Solo aplica a facturas con pedido por vincular.
+     *
+     * @return <code>true</code> si no hay inconsistencias o si el usuario decidió continuar; <code>false</code> en caso contrario.
+     */
+    private boolean validateDpsNature() {
+        if (!isWithDpsToLink() || !isInvoice()) {
+            return true;
+        }
+
+        ArrayList<STrnDpsNatureUtils.EntryConcept> entryConcepts = new ArrayList<>();
+
+        for (int i = 0; i < moCfdiConceptsPane.getTableGuiRowCount(); i++) {
+            SRowCfdiImport40 row = (SRowCfdiImport40) moCfdiConceptsPane.getTableRow(i);
+
+            if (row.getItem() != null && !row.getItem().getIsPrepayment()) {
+                int itemRefId = row.getItemReference() == null ? 0 : row.getItemReference().getPkItemId();
+
+                if (row.getImportedDpsEntries().isEmpty()) {
+                    entryConcepts.add(new STrnDpsNatureUtils.EntryConcept("Concepto CFDI #" + row.getRowNumber(), "", row.getItem().getPkItemId(), itemRefId));
+                }
+                else {
+                    for (SDataDpsEntry orderEntry : row.getImportedDpsEntries()) {
+                        entryConcepts.add(new STrnDpsNatureUtils.EntryConcept("Partida " + orderEntry.getSortingPosition(), ", concepto CFDI #" + row.getRowNumber(), row.getItem().getPkItemId(), itemRefId));
+                    }
+                }
+            }
+        }
+
+        String cfdiUsage = moComprobante.getEltReceptor().getAttUsoCFDI() == null ? "" : moComprobante.getEltReceptor().getAttUsoCFDI().getString();
+        String dpsNumber = STrnUtils.formatDocNumber(moComprobante.getAttSerie() == null ? "" : moComprobante.getAttSerie().getString(), moComprobante.getAttFolio() == null ? "" : moComprobante.getAttFolio().getString());
+
+        try (Statement statement = miClient.getSession().getStatement().getConnection().createStatement()) {
+            ArrayList<String> inconsistencies = STrnDpsNatureUtils.getOrderNatureInconsistencies(statement, moDpsToLink, 0, dpsNumber, cfdiUsage, entryConcepts);
+
+            return STrnDpsNatureUtils.showNatureInconsistencies(miClient, "El pedido con folio <b>" + STrnDpsNatureUtils.htmlEscape(moDpsToLink.getDpsNumber()) + "</b> tiene <b>inconsistencias en la naturaleza</b>:", inconsistencies);
+        }
+        catch (Exception e) {
+            SLibUtilities.renderException(this, e);
+            return false;
+        }
+    }
+
     private void actionOk() {
             SFormValidation validation = validateForm();
-                
+
         if (!validation.getIsError()) {
+            if (!validateDpsNature()) {
+                return;
+            }
+
             moNewDps = createDps();
             
             if (moNewDps != null) { // when null, do nothing!

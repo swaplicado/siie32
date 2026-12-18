@@ -462,8 +462,8 @@ public final class SDataDpsCfd extends erp.lib.data.SDataRegistry implements jav
                         "gbl_year = " + mnGlobalYear + ", " +
                         "zip_iss = '" + msZipIssue + "', " +
                         "conf = '" + msConfirmation + "', " +
-                        "tax_regime_rec ='" + msTaxRegimeIssuing + "', " +
-                        "tax_regime_iss ='" + msTaxRegimeReceiver + "', " +
+                        "tax_regime_rec ='" + msTaxRegimeReceiver + "', " +
+                        "tax_regime_iss ='" + msTaxRegimeIssuing + "', " +
                         "cfd_use = '" + msCfdiUsage + "', " +
                         "relation_tp = '" + msRelationType + "', " +
                         "related_uuid = '" + msRelatedUuid + "', " +

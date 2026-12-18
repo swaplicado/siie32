@@ -821,7 +821,8 @@ public class ImportAccountingRecordsMicroSip extends javax.swing.JFrame {
                                         "NULL, NULL, " +
                                         (nFidTaxBasic == 0 ? "NULL, NULL, " : "" + nFidTaxBasic + ", " + nFidTax + ", ") + (nFidYear == 0 ? "NULL" : "" + nFidYear) + ", " +
                                         (anDpsKey == null ? "NULL, NULL, " : "" + anDpsKey[0] + ", " + anDpsKey[1] + ", ") + "NULL, NULL, " +
-                                        "NULL, NULL, NULL, NULL, NULL, NULL, NULL, " +
+                                        "NULL, NULL, NULL, NULL, " +
+                                        "NULL, NULL, NULL, NULL, NULL, " +
                                         "" + (nFidItem == 0 ? "NULL" : "" + nFidItem) + ", " +
                                         "" + (nFidItemAux == 0 ? "NULL" : "" + nFidItemAux) + ", NULL, NULL, NULL, " +
                                         "1, 1, 1, '" + sdfMySql.format(tDateImport) + "', NOW(), NOW()); ";

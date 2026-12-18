@@ -840,9 +840,10 @@ public class SViewMaterialRequest extends SGridPaneView implements ActionListene
                     mnGridMode != SModConsts.TRN_MAT_PROV_ENT_USR &&
                     mnGridSubtype != SModSysConsts.TRNX_MAT_REQ_REV &&
                     mnGridSubtype != SModSysConsts.TRNX_MAT_REQ_ADM) {
-                // Verificar si el usuario no tiene privilegios de administrador de requisitos de material
-                if (!hasMatReqAdmorRight && !hasMatReqPurRight && !hasMatReqProvRight && !hasMatReqReclassRight) {
-                    where += (where.isEmpty() ? "" : "AND ") + "(v.fk_usr_req = " + usrId + ") ";
+                // Las vistas "Mis requisiciones" siempre se filtran por solicitante, sin importar los privilegios del usuario;
+                // en otro caso, verificar si el usuario no tiene privilegios de administrador de requisitos de material:
+                if (mnGridSubtype == SModSysConsts.TRNX_MAT_REQ_PET || (!hasMatReqAdmorRight && !hasMatReqPurRight && !hasMatReqProvRight && !hasMatReqReclassRight)) {
+                    where += (where.isEmpty() ? "" : "AND ") + "(v.fk_usr_req  = " + usrId + ") ";
                 }
                 else {
                     needAuthJoin = false;

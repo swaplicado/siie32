@@ -9,6 +9,8 @@ import erp.client.SClientInterface;
 import erp.data.SDataConstantsSys;
 import erp.lib.SLibConstants;
 import erp.lib.SLibUtilities;
+import erp.lib.table.STableConstants;
+import erp.mfin.form.SDialogAccountingMoveDpsBizPartner;
 import erp.mod.SModConsts;
 import erp.mod.SModSysConsts;
 import erp.mod.cfg.utils.SAuthorizationUtils;
@@ -70,6 +72,7 @@ import sa.lib.gui.SGuiParams;
  * @author Isabel Servín, Adrián Avilés, Sergio Flores, Claudio Peña, Edwin Carmona
  */
 public class SViewPayment extends SGridPaneView implements ActionListener, ItemListener {
+    
     private JRadioButton jrbDateApp;
     private JRadioButton jrbDateReq;
     private JRadioButton jrbDateSched;
@@ -86,6 +89,7 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
     private JButton jbDocGetCfdiXml;
     private JButton jbDocShowDocPdf;
     private JButton jbDocGetDocPdf;
+    private JButton jbViewAccountingDetailsBizPartner;
     
     private JButton jbAuthWebLoadSupportFiles;
     private JButton jbAuthWebStartAuth;
@@ -96,6 +100,7 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
     private JButton jbAuthWebAnnullAuth;
     
     private JButton jbPaymentReschedule;
+    private JButton jbChangeReceiptPaymentReq;
     private JButton jbPaymentChangeCurrency;
     private JButton jbPaymentMarkAsPaid;
     private JButton jbPaymentBlock;
@@ -107,6 +112,7 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
     private JFileChooser moAuthWebFileChooser;
     private SDialogPaymentChangeStatus moDialogPaymentChangeStatus;
     private SDialogDocumentAuthornComments moDialogAuthComments;
+    private SDialogAccountingMoveDpsBizPartner moDialogAccountingMoveDpsBizPartner;
 
     public SViewPayment(SGuiClient client, int subType, String title) {
         super(client, SGridConsts.GRID_PANE_VIEW, SModConsts.FIN_PAY, subType, title);
@@ -163,7 +169,8 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
                 "Ver PDF del documento", this);
         jbDocGetDocPdf = SGridUtils.createButton(miClient.getImageIcon(SLibConstants.ICON_DOC_TYPE),
                 "Obtener PDF del documento", this);
-        
+        jbViewAccountingDetailsBizPartner = SGridUtils.createButton(miClient.getImageIcon(SLibConstants.ICON_QUERY_BP),
+                "Ver movimientos asociado de negocios", this);
         jbAuthWebLoadSupportFiles = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_doc_add_ora.gif")),
                 "Cargar archivos de soporte a la solicitud", this);
         jbAuthWebStartAuth = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_move_up_ora.gif")),
@@ -181,8 +188,10 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
         
         jbPaymentReschedule = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/gui_cal.gif")),
                 "Cambiar fecha requerida o programada", this);
+        jbChangeReceiptPaymentReq = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_doc_open.gif")),
+                "Quitar que requiera complemento de pago", this);
         jbPaymentChangeCurrency = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_money.gif")),
-                "Cambiar moneda de pago", this);
+                "Cambiar moneda de pago (requerida)", this);
         jbPaymentMarkAsPaid = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_ok.gif")),
                 "Marcar como operado", this);
         jbPaymentBlock = SGridUtils.createButton(new ImageIcon(getClass().getResource("/erp/img/icon_std_lock.gif")),
@@ -199,6 +208,7 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
         jbDocGetCfdiXml.setEnabled(false);
         jbDocShowDocPdf.setEnabled(false);
         jbDocGetDocPdf.setEnabled(false);
+        jbViewAccountingDetailsBizPartner.setEnabled(false);
         jbAuthWebLoadSupportFiles.setEnabled(false);
         jbAuthWebStartAuth.setEnabled(false);
         jbAuthWebViewAuthLog.setEnabled(false);
@@ -241,6 +251,7 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
                     jbDocGetCfdiXml.setEnabled(true);
                     jbDocShowDocPdf.setEnabled(true);
                     jbDocGetDocPdf.setEnabled(true);
+                    jbViewAccountingDetailsBizPartner.setEnabled(true);
                     jbAuthWebViewAuthLog.setEnabled(true);
                     jbAuthWebViewAuthComments.setEnabled(true);
                     jbExportDataToSwapServices.setEnabled(!isReader);
@@ -250,7 +261,11 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
                     break;
             }
         }
-        
+
+        jbChangeReceiptPaymentReq.setEnabled(
+                ((SClientInterface) miClient).getSessionXXX().getUser().hasRight((SClientInterface) miClient, SDataConstantsSys.ROL_FIN_ACCT).Level >= SUtilConsts.LEV_EDITOR ||
+                ((SClientInterface) miClient).getSessionXXX().getUser().hasRight((SClientInterface) miClient, SDataConstantsSys.ROL_FIN_ACCT_AUX).Level >= SUtilConsts.LEV_EDITOR);
+
         if (SLibUtils.belongsTo(mnGridSubtype, new int[] {
                                             SLibConsts.UNDEFINED, 
                                             SModSysConsts.FINS_ST_PAY_REJC, 
@@ -280,6 +295,8 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
         
         switch (mnGridSubtype) {
             case SLibConsts.UNDEFINED: // payments management
+                getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbViewAccountingDetailsBizPartner);
+                getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(new JLabel());
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbAuthWebLoadSupportFiles);
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbAuthWebStartAuth);
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbAuthWebViewAuthLog);
@@ -299,7 +316,7 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
                 break;
                 
             case SModSysConsts.FINS_ST_PAY_REJC:
-                jbPaymentReschedule.setToolTipText("Cambiar fecha requerida");
+                jbPaymentReschedule.setToolTipText("Reactivar solicitud de pago (permite cambiar fecha requerida, monto y moneda de pago)");
 
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbAuthWebViewAuthLog);
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbAuthWebViewAuthComments);
@@ -311,11 +328,12 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
                 break;
                 
             case SModSysConsts.FINS_ST_PAY_SCHED:
-                jbPaymentReschedule.setToolTipText("Cambiar fecha programada o bajar el monto solicitado");
+                jbPaymentReschedule.setToolTipText("Reprogramar solicitud de pago (permite cambiar fecha programada, bajar monto y cambiar moneda de pago)");
 
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbAuthWebViewAuthLog);
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbAuthWebViewAuthComments);
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbPaymentReschedule);
+                getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbChangeReceiptPaymentReq);
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbPaymentChangeCurrency);
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbPaymentMarkAsPaid);
                 getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbPaymentBlock);
@@ -369,6 +387,32 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
         return docKey;
     }
     
+    private void actionViewAccountingDetailsBizPartner() {
+        if (jbViewAccountingDetailsBizPartner.isEnabled()) {
+            if (isRowDataSelected()) {
+                try {
+                    SGridRowView gridRow = (SGridRowView) getSelectedGridRow();
+                    SDbPayment payment = (SDbPayment) miClient.getSession().readRegistry(SModConsts.FIN_PAY, gridRow.getRowPrimaryKey());
+                    SClientInterface client = (SClientInterface) miClient;
+
+                    if (moDialogAccountingMoveDpsBizPartner == null) {
+                        moDialogAccountingMoveDpsBizPartner = new SDialogAccountingMoveDpsBizPartner(client, SDataConstantsSys.TRNS_CT_DPS_PUR);
+                    }
+
+                    moDialogAccountingMoveDpsBizPartner.refreshAccountingDetail();
+                    moDialogAccountingMoveDpsBizPartner.setParamBizPartnerName(payment.getDbmsBeneficiary());
+                    moDialogAccountingMoveDpsBizPartner.setParamDpsNumber("");
+                    moDialogAccountingMoveDpsBizPartner.setParamDpsKey(null);
+                    moDialogAccountingMoveDpsBizPartner.setParamBizPartnerKey(new int[] { payment.getFkBeneficiaryId() });
+                    moDialogAccountingMoveDpsBizPartner.showAccountingDetail(client.getSessionXXX().getWorkingYear(), client.getSessionXXX().getWorkingDate());
+                }
+                catch (Exception e) {
+                    SLibUtils.showException(this, e);
+                }
+            }
+        }
+    }
+
     private void actionDocShowCfdiXml() {
         if(jbDocShowCfdiXml.isEnabled()) {
             if (isRowDataSelected()) {
@@ -648,6 +692,21 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
         }
     }
     
+    private void actionChangeReceiptPaymentReq() {
+        if (jbChangeReceiptPaymentReq.isEnabled()) {
+            if (isRowDataUpdatableSelected()) {
+                try {
+                    SGridRowView gridRow = (SGridRowView) getSelectedGridRow();
+                    SPaymentUtils.removeReceiptPaymentRequired((SClientInterface) miClient, mnGridType, gridRow.getRowPrimaryKey(),
+                            jbExportDataToSwapServices.getToolTipText());
+                }
+                catch (Exception e) {
+                    SLibUtils.showException(this, e);
+                }
+            }
+        }
+    }
+
     private void actionPaymentChangeCurrency() {
         if (jbPaymentChangeCurrency.isEnabled()) {
             if (isRowDataUpdatableSelected()) {
@@ -666,18 +725,22 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
                         moDialogPaymentChangeStatus.setVisible(true);
 
                         if (moDialogPaymentChangeStatus.getFormResult() == SGuiConsts.FORM_RESULT_OK) {
-                            payment.setAuxReloadEntries(false);
+                            payment.setAuxReloadEntries(true); // entries are modified as well when changing currency, so save them too
 
                             payment.changePaymentCurrency(miClient.getSession(), (int) moDialogPaymentChangeStatus.getValue(SDialogPaymentChangeStatus.VALUE_CURRENCY));
+                            payment.setFkStatusPaymentId(SModSysConsts.FINS_ST_PAY_SCHED_P); // to be exported to SWAP Services
 
                             payment.save(miClient.getSession());
                             miClient.getSession().notifySuscriptors(mnGridType);
+
+                            miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' se actualizará de manera automática en el " + SSwapConsts.PURCHASE_PORTAL + ".\n"
+                                    + SPaymentUtils.SUGGESTION_SPEED_UP + "'" + jbExportDataToSwapServices.getToolTipText() + "'.");
                         }
                     }
                     else {
                         switch (status) {
                             case SModSysConsts.FINS_ST_PAY_SCHED_P:
-                                miClient.showMsgBoxInformation("La solicitud de ppago '" + payment.getFolio() + "' está en proceso de quedar autorizada.\n"
+                                miClient.showMsgBoxInformation("La solicitud de pago '" + payment.getFolio() + "' está en proceso de quedar autorizada.\n"
                                         + "Intente más tarde de favor.");
                                 break;
                             default:
@@ -875,7 +938,7 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
 
         switch (mnGridSubtype) {
             case SLibConsts.UNDEFINED:
-                sql += (sql.isEmpty() ? "" : "AND ") + "v.fk_st_pay IN ("
+                sql += (sql.isEmpty() ? "" : "AND ") + "(v.fk_st_pay IN ("
                 + SModSysConsts.FINS_ST_PAY_NEW + ", "
                 + SModSysConsts.FINS_ST_PAY_IN_AUTH + ", "
                 + SModSysConsts.FINS_ST_PAY_REJC + ", "
@@ -887,7 +950,9 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
                 + SModSysConsts.FINS_ST_PAY_BLOC + ", "
                 + SModSysConsts.FINS_ST_PAY_BLOC_P + ", "
                 + SModSysConsts.FINS_ST_PAY_CANC + ", "
-                + SModSysConsts.FINS_ST_PAY_CANC_P + ") ";
+                + SModSysConsts.FINS_ST_PAY_CANC_P + ") "
+                // Solicitudes de pago operadas manualmente (los pagos de layouts bancarios nunca se operan manualmente):
+                + "OR (v.fk_st_pay IN (" + SModSysConsts.FINS_ST_PAY_EXEC + ", " + SModSysConsts.FINS_ST_PAY_EXEC_P + ") AND v.b_exec_man)) ";
                 break;
 
             case SModSysConsts.FINS_ST_PAY_IN_AUTH:
@@ -1044,17 +1109,17 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
         ArrayList<SGridColumnView> gridColumnsViews = new ArrayList<>();
         
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT, SDbConsts.FIELD_CODE, "Folio solicitud", 75));
-        gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE, SDbConsts.FIELD_DATE, "Fecha solicitud"));
+        gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE, SDbConsts.FIELD_DATE, "Fecha solicitud", STableConstants.WIDTH_DATE + 10));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT, "_ety_tp", "Tipo pago"));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT_NAME_BPR_S, SDbConsts.FIELD_NAME, "Beneficiario pago"));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT_REG_NUM, "_dps", "Documento pago"));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT_REG_NUM, "_orders", "Pedidos documento pago", 65));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DEC_AMT, "ve.des_pay_app_ety_cur", "Monto a pagar $"));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT_CODE_CUR, "ce.cur_key", "Moneda a pagar"));
-        gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE, "v.dt_req", "Fecha requerida pago"));
+        gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE, "v.dt_req", "Fecha requerida pago", STableConstants.WIDTH_DATE + 10));
         column= new SGridColumnView(SGridConsts.COL_TYPE_TEXT, "dt_sched_n", "Fecha programada pago");
         gridColumnsViews.add(column);
-        gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE, "v.dt_exec_n", "Fecha operación pago"));
+        gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_DATE, "v.dt_exec_n", "Fecha operación pago", STableConstants.WIDTH_DATE + 10));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT_NAME_CAT_S, "c.cur", "Moneda requerida pago"));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT, "_priority", "Prioridad pago", 50));
         gridColumnsViews.add(new SGridColumnView(SGridConsts.COL_TYPE_TEXT, "pay_tp_op", "Tipo operación", 50));
@@ -1120,6 +1185,9 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
             else if (button == jbDocGetDocPdf) {
                 actionDocGetDocPdf();
             }
+            else if (button == jbViewAccountingDetailsBizPartner) {
+                actionViewAccountingDetailsBizPartner();
+            }
             else if (button == jbAuthWebLoadSupportFiles) {
                 actionAuthWebLoadSupportFiles();
             }
@@ -1143,6 +1211,9 @@ public class SViewPayment extends SGridPaneView implements ActionListener, ItemL
             }
             else if (button == jbPaymentReschedule) {
                 actionPaymentReschedule();
+            }
+            else if (button == jbChangeReceiptPaymentReq) {
+                actionChangeReceiptPaymentReq();
             }
             else if (button == jbPaymentChangeCurrency) {
                 actionPaymentChangeCurrency();

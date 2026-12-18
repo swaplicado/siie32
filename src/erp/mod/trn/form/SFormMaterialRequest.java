@@ -30,6 +30,7 @@ import erp.mod.trn.db.SDbMaterialRequestEntryNote;
 import erp.mod.trn.db.SDbMaterialRequestNote;
 import erp.mod.trn.db.SMaterialRequestUtils;
 import erp.mod.trn.db.SRowMaterialRequestItemSupply;
+import erp.mtrn.data.STrnDpsNatureUtils;
 import java.awt.BorderLayout;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -233,7 +234,7 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
         jPanel29 = new javax.swing.JPanel();
         jlItem = new javax.swing.JLabel();
         moTextItemKey = new sa.lib.gui.bean.SBeanFieldText();
-        moTextItemName = new sa.lib.gui.bean.SBeanFieldText();
+        moTextItem = new sa.lib.gui.bean.SBeanFieldText();
         jbItemDesc = new javax.swing.JButton();
         jlDirectPurchaseItem = new javax.swing.JLabel();
         jbPickItem = new javax.swing.JButton();
@@ -539,12 +540,14 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
         jlItem.setText("Ítem:*");
         jlItem.setPreferredSize(new java.awt.Dimension(100, 23));
         jPanel29.add(jlItem);
+
+        moTextItemKey.setToolTipText("Código del ítem");
         jPanel29.add(moTextItemKey);
 
-        moTextItemName.setEditable(false);
-        moTextItemName.setEnabled(false);
-        moTextItemName.setPreferredSize(new java.awt.Dimension(612, 23));
-        jPanel29.add(moTextItemName);
+        moTextItem.setEditable(false);
+        moTextItem.setEnabled(false);
+        moTextItem.setPreferredSize(new java.awt.Dimension(612, 23));
+        jPanel29.add(moTextItem);
 
         jbItemDesc.setIcon(new javax.swing.ImageIcon(getClass().getResource("/erp/img/icon_std_item_desc.jpg"))); // NOI18N
         jbItemDesc.setToolTipText("Descripción extendida del ítem");
@@ -1063,9 +1066,9 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
     private sa.lib.gui.bean.SBeanFieldText moTextAuthStatus;
     private sa.lib.gui.bean.SBeanFieldText moTextDate;
     private sa.lib.gui.bean.SBeanFieldText moTextEtyNotes;
+    private sa.lib.gui.bean.SBeanFieldText moTextItem;
     private sa.lib.gui.bean.SBeanFieldText moTextItemDescription;
     private sa.lib.gui.bean.SBeanFieldText moTextItemKey;
-    private sa.lib.gui.bean.SBeanFieldText moTextItemName;
     private sa.lib.gui.bean.SBeanFieldText moTextItemRefEty;
     private sa.lib.gui.bean.SBeanFieldText moTextProvStatus;
     private sa.lib.gui.bean.SBeanFieldText moTextPurStatus;
@@ -1103,7 +1106,7 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
         moTextTypeReq.setTextSettings(SGuiUtils.getLabelName("Tipo"), 1, 0);
         
         moTextItemKey.setTextSettings(SGuiUtils.getLabelName(jlItem), 500, 1);
-        moTextItemName.setTextSettings(SGuiUtils.getLabelName(jlItem), 500, 1);
+        moTextItem.setTextSettings(SGuiUtils.getLabelName(jlItem), 500, 1);
         moBoolNewItem.setBooleanSettings(SGuiUtils.getLabelName(moBoolNewItem.getText()), false);
         moTextItemDescription.setTextSettings(SGuiUtils.getLabelName("Descripción"), 500, 1);
         
@@ -1147,7 +1150,7 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
         moFields.addField(moTextReqNotes);
         
         moFieldsEty.addField(moTextItemKey);
-        moFieldsEty.addField(moTextItemName);
+        moFieldsEty.addField(moTextItem);
         moFieldsEty.addField(moBoolNewItem);
         moFieldsEty.addField(moTextItemDescription);
         
@@ -1479,7 +1482,7 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
         mdPriceUnitaryEty = 0.0;
         moTextUnitPriceRef.setValue("");
         moTextItemKey.setValue("");
-        moTextItemName.setValue("");
+        moTextItem.setValue("");
         jbItemDesc.setEnabled(false);
         moTextItemDescription.setValue("");
         moBoolNewItem.setValue(false);
@@ -1611,7 +1614,7 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
             moItemRefEty = ety.getDataItemRef();
             
             moTextItemKey.setValue(moItemEty.getCode());
-            moTextItemName.setValue(moItemEty.getName());
+            moTextItem.setValue(moItemEty.getItem());
             moBoolNewItem.setValue(ety.isNewItem());
             
             moDecQtyUsr.setValue(ety.getUserQuantity());
@@ -1706,7 +1709,7 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
             moItemEty = null;
             moItemRefEty = null;
             moTextItemKey.setValue("");
-            moTextItemName.setValue("");
+            moTextItem.setValue("");
             moBoolNewItem.setValue(false);
             moDecQtyUsr.setValue(0.0);
             moTextUnitUsr.setValue("");
@@ -1857,7 +1860,7 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
                     moUnitEty = new SDataUnit();
                     moItemEty.read(new int[] { resultSet.getInt(1) }, miClient.getSession().getStatement());
                     moTextItemKey.setValue(moItemEty.getCode());
-                    moTextItemName.setValue(moItemEty.getName());
+                    moTextItem.setValue(moItemEty.getItem());
                     moUnitEty.read(new int[] { moItemEty.getFkUnitId() }, miClient.getSession().getStatement());
                     moTextUnitUsr.setValue(moUnitEty.getSymbol());
                     moTextUnit.setValue(moUnitEty.getSymbol());
@@ -2096,7 +2099,7 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
         }
         
         moTextItemKey.setValue(moItemEty.getKey());
-        moTextItemName.setValue(moItemEty.getName());
+        moTextItem.setValue(moItemEty.getItem());
         moUnitEty.read(new int[] { moItemEty.getFkUnitId() }, miClient.getSession().getStatement());
         moTextUnitUsr.setValue(moUnitEty.getSymbol());
         moTextUnit.setValue(moUnitEty.getSymbol());
@@ -2370,7 +2373,31 @@ public class SFormMaterialRequest extends sa.lib.gui.bean.SBeanForm implements S
                         }
                     }
                 }
-                
+
+                // Avisar si la partida tiene concepto/gasto, pero su ítem no requiere ítem de referencia:
+
+                if (moItemEty != null && moItemEty.getDbmsDataItemGeneric() != null && !moItemEty.getDbmsDataItemGeneric().getIsItemReferenceRequired() &&
+                        moKeyItemRefEty.getSelectedIndex() > 0 && moKeyItemRefEty.getValue()[0] != 0) {
+                    String msg = "<html><body style='width: 450px'>"
+                            + "El ítem " + STrnDpsNatureUtils.htmlBold(moItemEty.getKey() + " - " + moItemEty.getItem()) + " no requiere ítem de referencia, "
+                            + "por lo que el concepto/gasto de la partida, " + STrnDpsNatureUtils.htmlBold(moKeyItemRefEty.getSelectedItem().toString()) + ", ";
+
+                    if (moItemEty.getIsInventoriable()) {
+                        // El concepto/gasto sí se toma en cuenta en el consumo de almacén:
+                        msg += "podría no tomarse en cuenta en la contabilización:"
+                                + "<ul>"
+                                + "<li><b>Compra</b>: <b>no</b> se toma en cuenta; se contabiliza con el ítem.</li>"
+                                + "<li><b>Consumo de almacén:</b> <b>sí</b> se toma en cuenta.</li>"
+                                + "</ul>";
+                    }
+                    else {
+                        // El ítem no es inventariable, no tiene consumo de almacén:
+                        msg += "<b>no</b> se tomará en cuenta en la contabilización de la compra; se contabiliza con el ítem.";
+                    }
+
+                    miClient.showMsgBoxInformation(msg + "</body></html>");
+                }
+
                 if (isEtyNew) {
                     SDbMaterialRequestEntry ety = new SDbMaterialRequestEntry();
                     ety = setEtyValues(ety);

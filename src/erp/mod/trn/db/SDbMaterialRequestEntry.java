@@ -27,7 +27,7 @@ import sa.lib.gui.SGuiSession;
 
 /**
  *
- * @author Isabel Servín
+ * @author Isabel Servín, Rodrigo Ayala
  */
 public class SDbMaterialRequestEntry extends SDbRegistryUser implements SGridRow, Serializable {
     
@@ -669,7 +669,7 @@ public class SDbMaterialRequestEntry extends SDbRegistryUser implements SGridRow
         
         switch (row) {
             case 0: value = mbNewItem ? "" : moDataItem.getKey(); break;
-            case 1: value = mbNewItem ? getItemNewDescription() : moDataItem.getName(); break;
+            case 1: value = mbNewItem ? getItemNewDescription() : moDataItem.getItem(); break;
             case 2: value = mbNewItem ? "" : moDataItem.getPartNumber(); break;
             case 3: value = moDataItemRef == null ? "" : moDataItemRef.getKey(); break;
             case 4: value = mdUserQuantity; break;

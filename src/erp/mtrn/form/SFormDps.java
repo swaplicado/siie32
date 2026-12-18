@@ -171,7 +171,7 @@ import sa.lib.xml.SXmlUtils;
 
 /**
  * Forma principal de captura de documents de compras y ventas (DPS).
- * @author Sergio Flores, Uriel Castañeda, Juan Barajas, Isabel Servín, Adrián Avilés, Edwin Carmona, Sergio Flores, Claudio Peña
+ * @author Sergio Flores, Uriel Castañeda, Juan Barajas, Isabel Servín, Adrián Avilés, Edwin Carmona, Sergio Flores, Claudio Peña, Rodrigo Ayala
  */
 public class SFormDps extends javax.swing.JDialog implements erp.lib.form.SFormInterface, java.awt.event.ActionListener, java.awt.event.FocusListener, java.awt.event.ItemListener, javax.swing.event.ChangeListener, javax.swing.event.ListSelectionListener, erp.lib.form.SFormExtendedInterface {
     
@@ -8484,6 +8484,24 @@ public class SFormDps extends javax.swing.JDialog implements erp.lib.form.SFormI
         }
     }
 
+    /**
+     * Obtener el uso de CFDI del XML cargado en el documento.
+     *
+     * @return Uso de CFDI del XML, vacío si no hay XML cargado.
+     */
+    private String getCfdiUsageFromXml() {
+        String cfdiUsage = "";
+
+        if (moComprobante40 != null && moComprobante40.getEltReceptor().getAttUsoCFDI() != null) {
+            cfdiUsage = moComprobante40.getEltReceptor().getAttUsoCFDI().getString();
+        }
+        else if (moComprobante33 != null && moComprobante33.getEltReceptor().getAttUsoCFDI() != null) {
+            cfdiUsage = moComprobante33.getEltReceptor().getAttUsoCFDI().getString();
+        }
+
+        return cfdiUsage;
+    }
+
     @SuppressWarnings("unchecked")
     private void actionEntryImportFromDps(final erp.mtrn.data.SDataDps parentDpsSource) {
         boolean goAhead = true;
@@ -8651,6 +8669,12 @@ public class SFormDps extends javax.swing.JDialog implements erp.lib.form.SFormI
                                 moDialogDpsLink.setValue(SDataConstants.TRNX_DPS_SRC, dpsSource);
                                 moDialogDpsLink.setValue(SDataConstants.TRNX_DPS_DES, moDps.getPrimaryKey());
                                 moDialogDpsLink.setValue(SDataConstants.TRNS_CL_DPS, mbIsDocOrder);
+
+                                if (mbIsDocInvoice && !mbIsCatSales) {
+                                    moDialogDpsLink.setDestinyDpsNature(moFieldFkDpsNatureId.getKeyAsIntArray()[0],
+                                            STrnUtils.formatDocNumber(moFieldNumberSeries.getString(), moFieldNumber.getString()), getCfdiUsageFromXml());
+                                }
+
                                 moDialogDpsLink.setFormVisible(true);
 
                                 // Complement addenda entries:
@@ -9340,6 +9364,7 @@ public class SFormDps extends javax.swing.JDialog implements erp.lib.form.SFormI
     private void actionImportEntryFromMatRequest() {
         SDialogDpsMaterialRequestLink oDialog = new SDialogDpsMaterialRequestLink(miClient, moDps.getDpsTypeKey());
         oDialog.setValue(SDataConstants.TRN_DPS, moDps);
+        oDialog.setDestinyDpsNature(moFieldFkDpsNatureId.getKeyAsIntArray()[0], STrnUtils.formatDocNumber(moFieldNumberSeries.getString(), moFieldNumber.getString()));
         oDialog.setFormVisible(true);
         if (oDialog.getFormResult() == SLibConstants.FORM_RESULT_OK) {
             ArrayList<SDataDpsEntry> lEntries = (ArrayList<SDataDpsEntry>) oDialog.getValue(SDataConstants.TRN_DPS_ETY);

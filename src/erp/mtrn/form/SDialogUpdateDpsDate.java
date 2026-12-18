@@ -32,7 +32,7 @@ import sa.lib.gui.SGuiSession;
 
 /**
  *
- * @author Isabel Servín
+ * @author Isabel Servín, Rodrigo Ayala
  */
 public class SDialogUpdateDpsDate extends javax.swing.JDialog implements erp.lib.form.SFormInterface, java.awt.event.ActionListener {
 
@@ -210,6 +210,12 @@ public class SDialogUpdateDpsDate extends javax.swing.JDialog implements erp.lib
         }
         else if (!moDps.getIsRecordAutomatic()) {
             miClient.showMsgBoxWarning("No se puede modificar la fecha del documento porque este tiene asignada una póliza contable definida por el usuario.");
+            mnFormResult = SLibConstants.FORM_RESULT_CANCEL;
+            return false;
+        }
+        else if (!SDataUtilities.isPeriodOpen(miClient, moDps.getDate())) {
+            miClient.showMsgBoxWarning("No se puede modificar la fecha del documento porque el período contable de su fecha actual (" + 
+                    miClient.getSessionXXX().getFormatters().getDateFormat().format(moDps.getDate()) + ") está cerrado.");
             mnFormResult = SLibConstants.FORM_RESULT_CANCEL;
             return false;
         }

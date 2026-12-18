@@ -126,7 +126,9 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
     private JButton jbExchangeRateRefresh;
     private JButton jbGridRowsCheckAll;
     private JButton jbGridRowsUncheckAll;
-    
+    private JButton jbGridRowsRemoveTransfer;
+    private ArrayList<SLayoutBankPaymentRow> maGridRowsRemovedTransfers; // transfers removed from grid, to be removed from bank layout when saving it (only in accounting mode)
+
     private STableCellEditorOptions moCellEditorOptions;
     private STableCellEditorOptions moCellEditorOptionsAgreementReference;
 
@@ -777,6 +779,14 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
         jbGridRowsUncheckAll.setMargin(new Insets (2, 2, 2, 2));
         jbGridRowsUncheckAll.setPreferredSize(new java.awt.Dimension(85, 23));
 
+        jbGridRowsRemoveTransfer = new JButton("Sacar del layout");
+        jbGridRowsRemoveTransfer.setToolTipText("Sacar del layout la transferencia no contabilizada");
+        jbGridRowsRemoveTransfer.setMargin(new Insets (2, 2, 2, 2));
+        jbGridRowsRemoveTransfer.setPreferredSize(new java.awt.Dimension(110, 23));
+        jbGridRowsRemoveTransfer.setVisible(isModeForAccounting());
+
+        maGridRowsRemovedTransfers = new ArrayList<>();
+
         moGridPayments = new SGridPaneForm(miClient, SModConsts.FIN_LAY_BANK, mnFormSubtype, "Detalle") {
 
             @Override
@@ -910,6 +920,14 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
         moGridPayments.getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbExchangeRateRefresh);
         moGridPayments.getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbGridRowsCheckAll);
         moGridPayments.getPanelCommandsSys(SGuiConsts.PANEL_CENTER).add(jbGridRowsUncheckAll);
+        moGridPayments.getPanelCommandsSys(SGuiConsts.PANEL_LEFT).add(jbGridRowsRemoveTransfer);
+
+        if (isModeForAccounting()) {
+            // Ocultar los filtros que solo aplican al integrar el layout bancario (en contabilización siempre están deshabilitados), para que quepan los demás controles:
+            moBoolShowOnlyDocsDueDate.setVisible(false);
+            moBoolShowDocsDueDateAndBefore.setVisible(false);
+            moBoolShowOnlyBenefsWithAccounts.setVisible(false);
+        }
         
         jpSettings.add(moGridPayments, BorderLayout.CENTER);
         
@@ -1216,6 +1234,48 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
      * @throws Exception si ocurre un error durante la validación.
      */
     private void validatePayments() throws Exception {
+        // Confirmar la descontabilización de transferencias con solicitudes de pago, porque sus pagos (tipo P) se eliminarán:
+
+        int transfersToRelease = 0;
+        for (SGridRow gridRow : moGridPayments.getModel().getGridRows()) {
+            SLayoutBankPaymentRow layoutBankPaymentRow = (SLayoutBankPaymentRow) gridRow;
+            if (layoutBankPaymentRow.getLayoutBankRecordKeyOld() != null && layoutBankPaymentRow.getLayoutBankRecordKey() == null &&
+                    layoutBankPaymentRow.getPaymentIds() != null && !layoutBankPaymentRow.getPaymentIds().isEmpty()) {
+                transfersToRelease++;
+            }
+        }
+
+        if (transfersToRelease > 0) {
+            if (miClient.showMsgBoxConfirm("Se descontabilizará" + (transfersToRelease == 1 ? " 1 transferencia" : "n " + transfersToRelease + " transferencias") + ".\n"
+                    + SGuiConsts.MSG_CNF_CONT) != JOptionPane.YES_OPTION) {
+                throw new Exception("Se canceló la descontabilización de transferencias.");
+            }
+        }
+
+        // Confirmar que el layout bancario quedará como pagado, si se sacaron transferencias y todas las restantes están contabilizadas:
+
+        if (!maGridRowsRemovedTransfers.isEmpty()) {
+            boolean areAllTransfersApplied = !moGridPayments.getModel().getGridRows().isEmpty();
+
+            for (SGridRow gridRow : moGridPayments.getModel().getGridRows()) {
+                if (((SLayoutBankPaymentRow) gridRow).getLayoutBankRecordKey() == null) {
+                    areAllTransfersApplied = false;
+                    break;
+                }
+            }
+
+            if (areAllTransfersApplied) {
+                int transfersRemoved = maGridRowsRemovedTransfers.size();
+
+                if (miClient.showMsgBoxConfirm("Se sacará" + (transfersRemoved == 1 ? " 1 transferencia" : "n " + transfersRemoved + " transferencias") + " del layout.\n"
+                        + "Todas las transferencias restantes están contabilizadas, por lo que el layout quedará como pagado\n"
+                        + "y pasará a la vista de layouts pagados.\n"
+                        + SGuiConsts.MSG_CNF_CONT) != JOptionPane.YES_OPTION) {
+                    throw new Exception("Se canceló el guardado del layout.");
+                }
+            }
+        }
+
         int payments = 0;
         for (SGridRow gridRow : moGridPayments.getModel().getGridRows()) {
             SLayoutBankPaymentRow layoutBankPaymentRow = (SLayoutBankPaymentRow) gridRow;
@@ -1323,7 +1383,12 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
         for (SGridRow gridRow : moGridPayments.getModel().getGridRows()) {
             SLayoutBankPaymentRow layoutBankPaymentRow = (SLayoutBankPaymentRow) gridRow;
             if (layoutBankPaymentRow.isForPayment()) {
-                if (validateBalances && layoutBankPaymentRow.getLayoutBankPayment().getLayoutBankDpss().size() > 0) {
+                // Las transferencias ya contabilizadas al abrir el formulario ya están reflejadas en el saldo de sus documentos
+                // (incluso si se les cambia la póliza, porque su pago ya está descontado del saldo y solo se traslada a la nueva póliza),
+                // por lo que solo se validan los saldos y las fechas de las transferencias por contabilizar:
+                boolean isAlreadyApplied = layoutBankPaymentRow.getLayoutBankRecordKeyOld() != null;
+
+                if (validateBalances && !isAlreadyApplied && layoutBankPaymentRow.getLayoutBankPayment() != null && layoutBankPaymentRow.getLayoutBankPayment().getLayoutBankDpss().size() > 0) {
                     List<int[]> docPayments = new ArrayList<>();
                     for (SLayoutBankDps layoutBankDps : layoutBankPaymentRow.getLayoutBankPayment().getLayoutBankDpss()) {
                         docPayments.add(new int[]{
@@ -1334,17 +1399,17 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
                     }
                     sPaymentDocs += buildPaymentDocErrors(docPayments);
                 }
-                if (validateDates) {
+                if (validateDates && !isAlreadyApplied && moCurrentRecord != null && layoutBankPaymentRow.getPaymentIds() != null) {
                     for (Integer iPayment : layoutBankPaymentRow.getPaymentIds()) {
-                        if (!processedIds.add(iPayment)) {
+                        if (iPayment == null || !processedIds.add(iPayment)) {
                             continue;
                         }
                         SDbPayment oPayment = new SDbPayment();
                         oPayment.read(miClient.getSession(), new int[]{iPayment});
                         if (oPayment.getQueryResultId() == SDbConsts.READ_OK) {
-                            if (!oPayment.getDateSchedule_n().equals(moCurrentRecord.getDate())) {
+                            if (oPayment.getDateSchedule_n() == null || !oPayment.getDateSchedule_n().equals(moCurrentRecord.getDate())) {
                                 sPaymentDates += "Folio: " + oPayment.getFolio()
-                                        + " - Fecha prog.: " + SLibUtils.DateFormatDate.format(oPayment.getDateSchedule_n()) + ", ";
+                                        + " - Fecha prog.: " + (oPayment.getDateSchedule_n() == null ? "(sin fecha)" : SLibUtils.DateFormatDate.format(oPayment.getDateSchedule_n())) + ", ";
                                 if (++paymentDateCount % 5 == 0) {
                                     sPaymentDates += "\n";
                                 }
@@ -1983,8 +2048,11 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
                         "LEFT OUTER JOIN erp.finu_tp_lay_bank AS lay ON l.id_tp_lay_bank = lay.id_tp_lay_bank " +
                         "LEFT OUTER JOIN erp.bpsu_bp AS bp ON bp.id_bp = b.fid_bank " +
                         "WHERE NOT b.b_del AND b.fid_cur = " + mnBankLayoutCurrencyId + " AND b.id_bpb = " + bizPartnerBranchId +
-                        (mnBankPaymentTypeId == SDataConstantsSys.FINS_TP_PAY_BANK_THIRD || mnBankPaymentTypeId == SDataConstantsSys.FINS_TP_PAY_BANK_AGREE ? " AND b.fid_bank = " + bizPartnerBankId : " AND b.fid_bank <> " + bizPartnerBankId) + " AND lay.id_tp_lay_bank = " + mnBankLayoutTypeId + " ";
-
+                        (mnBankPaymentTypeId == SDataConstantsSys.FINS_TP_PAY_BANK_THIRD || mnBankPaymentTypeId == SDataConstantsSys.FINS_TP_PAY_BANK_AGREE ?
+                         " AND b.fid_bank = " + bizPartnerBankId :
+                         " AND b.fid_bank <> " + bizPartnerBankId) + 
+                        " AND lay.id_tp_lay_bank = " + mnBankLayoutTypeId + " ";
+                        
             HashSet<String> agreementsMap = new HashSet<>();
             HashSet<String> beneficiaryAccoountsMap = new HashSet<>();
 
@@ -2002,13 +2070,16 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
                     bpbId = resultSet.getInt("b.id_bpb");
                     bpbBankAccountId = resultSet.getInt("b.id_bank_acc");
                     agreement = resultSet.getString("b.agree");
+                    
+                    // Si las cuentas configuradas para el layout de CIE de un proveedor tienen el Convenio, se agregan:
+                    if (!agreement.isEmpty()) {
+                        msAccountCredit = resultSet.getString("b.acc_num");                  
+                        msAgreement = agreement;
+                        moAgreementReferencesMap.put(agreement, SFinUtilities.getAgreementReferences(miClient, bizPartnerBranchId, agreement));
 
-                    msAccountCredit = resultSet.getString("b.acc_num");                    
-                    msAgreement = agreement;
-                    moAgreementReferencesMap.put(agreement, SFinUtilities.getAgreementReferences(miClient, bizPartnerBranchId, agreement));
-
-                    agreementsMap.add(agreement);
-                    beneficiaryAccoountsMap.add(agreement);
+                        agreementsMap.add(agreement);
+                        beneficiaryAccoountsMap.add(agreement);
+                    }
 
                     bizPartnerBranchBankAccount = (SDataBizPartnerBranchBankAccount) SDataUtilities.readRegistry((SClientInterface) miClient, SDataConstants.BPSU_BANK_ACC, new int[] { bpbId, bpbBankAccountId }, SLibConstants.EXEC_MODE_SILENT); 
 
@@ -2407,7 +2478,7 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
         return ids;
     }
     
-    private ArrayList<SDbPayment> createAuxNewPayments() {
+    private ArrayList<SDbPayment> createAuxNewPayments() throws Exception {
         ArrayList<SDbPayment> lNewPayments = new ArrayList<>();
         HashMap<Integer, Boolean> lBps = new HashMap<>();
         
@@ -2425,6 +2496,16 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
                     isDomestic = oBp.isDomestic((SClientInterface) miClient);
                     lBps.put(row.getBizPartnerId(), isDomestic);
                 }
+
+                // Requiere CRP: sólo beneficiarios nacionales; en pagos a documentos, sólo si el documento es PPD (sin CFDI: crédito = PPD, contado = PUE);
+                // en anticipos (sin documento) se conserva lo indicado en la solicitud de pago:
+                boolean isRowRecPayReq = false;
+                if (isDomestic) {
+                    isRowRecPayReq = row.getDpsDocId() > 0 ?
+                            SPaymentUtils.isDpsPaymentMethodPpd(miClient.getSession().getStatement(), row.getDpsYearId(), row.getDpsDocId()) :
+                            row.getReceptionPayReq();
+                }
+
                 for (SDbPayment pay : lNewPayments) {
                     if (row.getBizPartnerId() == pay.getFkBeneficiaryId() &&
                             row.getBankAccPk()[0] == pay.getFkBeneficiaryBankBizParterBranchId_n() &&
@@ -2435,23 +2516,8 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
                         pay.setPayment(SLibUtils.roundAmount(pay.getAuxOriginalAmount() * moDecExchangeRate.getValue())); // siempre moneda local
                         pay.setPaymentApplication(SLibUtils.roundAmount(pay.getAuxOriginalAmount() * moDecExchangeRate.getValue())); // siempre moneda local
                         
-                        if (! isDomestic) {
-                            pay.setReceiptPaymentRequired(false);
-                        }
-                        else {
-                            if (row.getDpsDocId() > 0) {
-                                SDataDps oDps = new SDataDps();
-                                oDps.read(new int[]{row.getDpsYearId(), row.getDpsDocId()}, miClient.getSession().getStatement());
-                                if (oDps.getLastDbActionResult() == SLibConstants.DB_ACTION_READ_OK) {
-                                    if (oDps.getDbmsDataDpsCfd() != null) {
-                                        pay.setReceiptPaymentRequired(oDps.getDbmsDataDpsCfd().getPaymentMethod().equalsIgnoreCase("PPD"));
-                                    }
-                                    else {
-                                        pay.setReceiptPaymentRequired(oDps.getFkPaymentTypeId() != SDataConstantsSys.TRNS_TP_PAY_CASH);
-                                    }
-                                }
-                            }
-                        }
+                        // Basta con que algún documento del pago sea PPD para que el pago requiera CRP:
+                        pay.setReceiptPaymentRequired(pay.isReceiptPaymentRequired() || isRowRecPayReq);
                         for (SRowPayments oRowPay : row.getPayments()) {
                             if (oRowPay.isDocAdvance()) {
                                 pay.setPaymentOperationType(SDataConstantsSys.TRNX_OPS_TYPE_OPS_PREPAY_INVOICED);
@@ -2481,7 +2547,7 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
                     payment.setAuxOriginalAmount(row.getMoneyPayment().getOriginalAmount());
                     payment.setPayment(SLibUtils.roundAmount(payment.getAuxOriginalAmount() * moDecExchangeRate.getValue())); // siempre moneda local
                     payment.setPaymentWay(DCfdi40Catalogs.FDP_TRANSFERENCIA);
-                    payment.setReceiptPaymentRequired(! isDomestic ? false : row.getReceptionPayReq());
+                    payment.setReceiptPaymentRequired(isRowRecPayReq);
                     payment.setRescheduled(false);
                     payment.setExecutedManually(false);
                     payment.setSystem(true);
@@ -2687,6 +2753,7 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
         
         jbGridRowsCheckAll.setEnabled(enableFields && isModeForTransfersOfPayments() && moRadInputManual.getValue());
         jbGridRowsUncheckAll.setEnabled(enableFields && isModeForTransfersOfPayments() && moRadInputManual.getValue());
+        jbGridRowsRemoveTransfer.setEnabled(enableFields && isModeForAccounting());
         
         jbPickLayoutPath.setEnabled(enableFields && isModeForTransfers());
     }
@@ -2990,6 +3057,51 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
                 if (validation.getMessage().length() > 0) {
                     miClient.showMsgBoxWarning(validation.getMessage());
                 }
+            }
+        }
+        catch (Exception e) {
+            SLibUtils.showException(this, e);
+        }
+    }
+
+    /**
+     * Saca del layout bancario la transferencia seleccionada, solo si no está contabilizada ni seleccionada para contabilizarse.
+     * La transferencia se quita del grid, y se saca del layout bancario al guardarlo.
+     */
+    private void actionPerformedGridRowsRemoveTransfer() {
+        try {
+            if (moGridPayments.getTable().isEditing()) {
+                moGridPayments.getTable().getCellEditor().stopCellEditing();
+            }
+
+            int selectedRow = moGridPayments.getTable().getSelectedRow();
+            SLayoutBankPaymentRow paymentRow = (SLayoutBankPaymentRow) moGridPayments.getSelectedGridRow();
+
+            if (paymentRow == null) {
+                miClient.showMsgBoxWarning(SGridConsts.MSG_SELECT_GRID_ROW);
+            }
+            else if (paymentRow.getLayoutBankRecordKeyOld() != null) {
+                miClient.showMsgBoxWarning("La transferencia de '" + paymentRow.getBizPartner() + "' está contabilizada.\n"
+                        + "Para sacarla del layout, primero descontabilícela y guarde el layout; después podrá sacarla.");
+            }
+            else if (paymentRow.isForPayment() || paymentRow.getLayoutBankRecordKey() != null) {
+                miClient.showMsgBoxWarning("La transferencia de '" + paymentRow.getBizPartner() + "' está seleccionada para contabilizarse.\n"
+                        + "Para sacarla del layout, primero quítele la selección.");
+            }
+            else if (moGridPayments.getModel().getGridRows().size() <= 1) {
+                miClient.showMsgBoxWarning("La transferencia de '" + paymentRow.getBizPartner() + "' es la única del layout.\n"
+                        + "Si desea sacarla, elimine el layout.");
+            }
+            else if (miClient.showMsgBoxConfirm("¿Está seguro que desea sacar del layout la transferencia de '" + paymentRow.getBizPartner() + "' "
+                    + "por $" + SLibUtils.getDecimalFormatAmount().format(paymentRow.getPayment()) + "?\n"
+                    + "Si tiene solicitudes de pago, regresarán a 'autorizado' para integrarse a un nuevo layout.\n"
+                    + "El cambio se aplicará al guardar el layout.") == JOptionPane.YES_OPTION) {
+                maGridRowsRemovedTransfers.add(paymentRow);
+                moGridPayments.removeGridRow(selectedRow);
+
+                computeBalance();
+                moGridPayments.renderGridRows();
+                moGridPayments.setSelectedGridRow(Math.min(selectedRow, moGridPayments.getTable().getRowCount() - 1));
             }
         }
         catch (Exception e) {
@@ -3366,6 +3478,7 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
         jbExchangeRateRefresh.addActionListener(this);
         jbGridRowsCheckAll.addActionListener(this);
         jbGridRowsUncheckAll.addActionListener(this);
+        jbGridRowsRemoveTransfer.addActionListener(this);
         jbGridRowsAddPayments.addActionListener(this);
         jbGridRowsClearPayments.addActionListener(this);
         
@@ -3390,6 +3503,7 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
         jbExchangeRateRefresh.removeActionListener(this);
         jbGridRowsCheckAll.removeActionListener(this);
         jbGridRowsUncheckAll.removeActionListener(this);
+        jbGridRowsRemoveTransfer.removeActionListener(this);
         jbGridRowsAddPayments.removeActionListener(this);
         jbGridRowsClearPayments.removeActionListener(this);
         
@@ -3482,6 +3596,7 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
         moBoolShowOnlyBenefsWithAccounts.setSelected(isModeForTransfers());
 
         maLayoutBankRecords = new ArrayList<>();
+        maGridRowsRemovedTransfers.clear();
         /* Bloque de codigo de respaldo correspondiente a la version antigua sin Redis de candado de acceso exclusivo a registro
         maLocks = new ArrayList<>();
         */
@@ -3554,6 +3669,7 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
                     enableFieldsGrid(false); // disable all grid controls
                     jbGridRowsCheckAll.setEnabled(true); // but enable this one
                     jbGridRowsUncheckAll.setEnabled(true); // but enable this one
+                    jbGridRowsRemoveTransfer.setEnabled(true); // and this one
                     break;
                     
                 case SModSysConsts.FINX_LAY_BANK_TRN_TP_PAY:
@@ -3652,6 +3768,9 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
                     registry.getAuxLayoutBankPaymentRows().add(layoutBankPaymentRow);
                 }
             }
+
+            registry.getAuxLayoutBankPaymentRowsRemoved().clear();
+            registry.getAuxLayoutBankPaymentRowsRemoved().addAll(maGridRowsRemovedTransfers);
 
             registry.setTransfers(moGridPayments.getModel().getGridRows().size());
         }
@@ -3863,6 +3982,9 @@ public class SFormBankLayout extends SBeanForm implements ActionListener, ItemLi
             }
             else if (button == jbGridRowsUncheckAll) {
                 actionPerformedGridRowsUncheckAll();
+            }
+            else if (button == jbGridRowsRemoveTransfer) {
+                actionPerformedGridRowsRemoveTransfer();
             }
         }
     }

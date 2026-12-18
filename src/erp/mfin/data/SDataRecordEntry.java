@@ -103,6 +103,7 @@ public class SDataRecordEntry extends erp.lib.data.SDataRegistry implements java
     protected int mnFkMfgYearId_n;
     protected int mnFkMfgOrdId_n;
     protected int mnFkCfdId_n;
+    protected int mnFkInitiativeId_n;
     protected int mnFkCostGicId_n;
     protected int mnFkPayrollFormerId_n;
     protected int mnFkPayrollId_n;
@@ -298,6 +299,7 @@ public class SDataRecordEntry extends erp.lib.data.SDataRegistry implements java
     public void setFkMfgYearId_n(int n) { mnFkMfgYearId_n = n; }
     public void setFkMfgOrdId_n(int n) { mnFkMfgOrdId_n = n; }
     public void setFkCfdId_n(int n) { mnFkCfdId_n = n; }
+    public void setFkInitiativeId_n(int n) { mnFkInitiativeId_n = n; }
     public void setFkCostGicId_n(int n) { mnFkCostGicId_n = n; }
     public void setFkPayrollFormerId_n(int n) { mnFkPayrollFormerId_n = n; }
     public void setFkPayrollId_n(int n) { mnFkPayrollId_n = n; }
@@ -370,6 +372,7 @@ public class SDataRecordEntry extends erp.lib.data.SDataRegistry implements java
     public int getFkMfgYearId_n() { return mnFkMfgYearId_n; }
     public int getFkMfgOrdId_n() { return mnFkMfgOrdId_n; }
     public int getFkCfdId_n() { return mnFkCfdId_n; }
+    public int getFkInitiativeId_n() { return mnFkInitiativeId_n; }
     public int getFkCostGicId_n() { return mnFkCostGicId_n; }
     public int getFkPayrollFormerId_n() { return mnFkPayrollFormerId_n; }
     public int getFkPayrollId_n() { return mnFkPayrollId_n; }
@@ -574,6 +577,7 @@ public class SDataRecordEntry extends erp.lib.data.SDataRegistry implements java
         mnFkMfgYearId_n = 0;
         mnFkMfgOrdId_n = 0;
         mnFkCfdId_n = 0;
+        mnFkInitiativeId_n = 0;
         mnFkCostGicId_n = 0;
         mnFkPayrollFormerId_n = 0;
         mnFkPayrollId_n = 0;
@@ -723,6 +727,7 @@ public class SDataRecordEntry extends erp.lib.data.SDataRegistry implements java
                 mnFkMfgYearId_n = resultSet.getInt("re.fid_mfg_year_n");
                 mnFkMfgOrdId_n = resultSet.getInt("re.fid_mfg_ord_n");
                 mnFkCfdId_n = resultSet.getInt("re.fid_cfd_n");
+                mnFkInitiativeId_n = resultSet.getInt("re.fid_init_n");
                 mnFkCostGicId_n = resultSet.getInt("re.fid_cost_gic_n");
                 mnFkPayrollFormerId_n = resultSet.getInt("re.fid_payroll_n");
                 mnFkPayrollId_n = resultSet.getInt("re.fid_pay_n");
@@ -929,7 +934,7 @@ public class SDataRecordEntry extends erp.lib.data.SDataRegistry implements java
                     "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, " +
                     "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, " +
                     "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, " +
-                    "?, ?, ?, ?, ?, ?, ?, ?, ?) }");
+                    "?, ?, ?, ?, ?, ?, ?, ?, ?, ?) }");
             callableStatement.setInt(nParam++, mnPkYearId);
             callableStatement.setInt(nParam++, mnPkPeriodId);
             callableStatement.setInt(nParam++, mnPkBookkeepingCenterId);
@@ -987,6 +992,7 @@ public class SDataRecordEntry extends erp.lib.data.SDataRegistry implements java
             if (mnFkMfgYearId_n > 0) callableStatement.setInt(nParam++, mnFkMfgYearId_n); else callableStatement.setNull(nParam++, java.sql.Types.SMALLINT);
             if (mnFkMfgOrdId_n > 0) callableStatement.setInt(nParam++, mnFkMfgOrdId_n); else callableStatement.setNull(nParam++, java.sql.Types.INTEGER);
             if (mnFkCfdId_n > 0) callableStatement.setInt(nParam++, mnFkCfdId_n); else callableStatement.setNull(nParam++, java.sql.Types.INTEGER);
+            if (mnFkInitiativeId_n > 0) callableStatement.setInt(nParam++, mnFkInitiativeId_n); else callableStatement.setNull(nParam++, java.sql.Types.INTEGER);
             if (mnFkCostGicId_n > 0) callableStatement.setInt(nParam++, mnFkCostGicId_n); else callableStatement.setNull(nParam++, java.sql.Types.SMALLINT);
             if (mnFkPayrollFormerId_n > 0) callableStatement.setInt(nParam++, mnFkPayrollFormerId_n); else callableStatement.setNull(nParam++, java.sql.Types.INTEGER);
             if (mnFkPayrollId_n > 0) callableStatement.setInt(nParam++, mnFkPayrollId_n); else callableStatement.setNull(nParam++, java.sql.Types.INTEGER);
@@ -1129,6 +1135,7 @@ public class SDataRecordEntry extends erp.lib.data.SDataRegistry implements java
         clone.setFkMfgYearId_n(mnFkMfgYearId_n);
         clone.setFkMfgOrdId_n(mnFkMfgOrdId_n);
         clone.setFkCfdId_n(mnFkCfdId_n);
+        clone.setFkInitiativeId_n(mnFkInitiativeId_n);
         clone.setFkCostGicId_n(mnFkCostGicId_n);
         clone.setFkPayrollFormerId_n(mnFkPayrollFormerId_n);
         clone.setFkPayrollId_n(mnFkPayrollId_n);
@@ -1341,6 +1348,7 @@ public class SDataRecordEntry extends erp.lib.data.SDataRegistry implements java
         jsonEntry.put("fid_mfg_year_n", mnFkMfgYearId_n);
         jsonEntry.put("fid_mfg_ord_n", mnFkMfgOrdId_n);
         jsonEntry.put("fid_cfd_n", mnFkCfdId_n);
+        jsonEntry.put("fid_init_n", mnFkInitiativeId_n);
         jsonEntry.put("fid_cost_gic_n", mnFkCostGicId_n);
         jsonEntry.put("fid_payroll_n", mnFkPayrollFormerId_n);
         jsonEntry.put("fid_pay_n", mnFkPayrollId_n);
@@ -1425,6 +1433,7 @@ public class SDataRecordEntry extends erp.lib.data.SDataRegistry implements java
         mnFkMfgYearId_n = new Long((long) jsonEntry.get("fid_mfg_year_n")).intValue();
         mnFkMfgOrdId_n = new Long((long) jsonEntry.get("fid_mfg_ord_n")).intValue();
         mnFkCfdId_n = new Long((long) jsonEntry.get("fid_cfd_n")).intValue();
+        mnFkInitiativeId_n = new Long((long) jsonEntry.get("fid_init_n")).intValue();
         mnFkCostGicId_n = new Long((long) jsonEntry.get("fid_cost_gic_n")).intValue();
         mnFkPayrollFormerId_n = new Long((long) jsonEntry.get("fid_payroll_n")).intValue();
         mnFkPayrollId_n = new Long((long) jsonEntry.get("fid_pay_n")).intValue();

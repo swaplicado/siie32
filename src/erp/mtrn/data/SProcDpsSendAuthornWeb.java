@@ -170,10 +170,10 @@ public class SProcDpsSendAuthornWeb extends Thread {
                     purchaseOrderBody.work_instance = new String[] { "" + miClient.getSwapServicesSetting(SSwapConsts.CFG_NVP_INSTANCE) };
                     SExportDataDpsContainer oOc = (SExportDataDpsContainer) lDps.get(0);
                     oOc.document.priority = mnPriority;
-                    oOc.document.id_flow_model = mnPathId;
-                    oOc.document.authz_authorization = SSwapConsts.AUTHZ_STATUS_IN_PROGRESS;
-                    oOc.document.authz_notes = msAuthNotes;
-                    oLogEty.setReferenceId(oOc.document.id_year + "_" + oOc.document.id_doc);
+                    oOc.document.idFlowModel = mnPathId;
+                    oOc.document.authzAuthorization = SSwapConsts.AUTHZ_STATUS_IN_PROGRESS;
+                    oOc.document.authzNotes = msAuthNotes;
+                    oLogEty.setReferenceId(oOc.document.idYear + "_" + oOc.document.idDoc);
                     purchaseOrderBody.documents = new SExportDataDpsContainer[] { oOc };
                     String requestBody = mapper.writeValueAsString(purchaseOrderBody);
                     String sRequestResult = SAuthorizationUtils.computeRequest(miClient.getSession(), SSwapConsts.CFG_OBJ_TXN_PUR_ORD, requestBody);

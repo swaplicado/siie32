@@ -6,6 +6,7 @@
 package erp.swap.utils;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import erp.mod.trn.api.data.SWebDps;
 
 /**
@@ -19,7 +20,7 @@ import erp.mod.trn.api.data.SWebDps;
 public class SExportDataDps implements SExportData {
 
     public SExportDataDps() {
-        this.authz_authorization = 1;
+        this.authzAuthorization = 1;
     }
     
     /**
@@ -30,17 +31,20 @@ public class SExportDataDps implements SExportData {
     /**
      * ID YEAR del documento en el sistema externo.
      */
-    public int id_year;
+    @JsonProperty("id_year")
+    public int idYear;
 
     /**
      * ID DOC del documento en el sistema externo.
      */
-    public int id_doc;
+    @JsonProperty("id_doc")
+    public int idDoc;
     
     /**
      * ID de la categoría de la transacción del documento (1 = Compras; 2 = Ventas).
      */
-    public int transaction_class;
+    @JsonProperty("transaction_class")
+    public int transactionClass;
     
     /**
      * ID del socio de negocios en el sistema externo.
@@ -75,22 +79,26 @@ public class SExportDataDps implements SExportData {
     /**
      * Tipo de cambio del documento.
      */
-    public double exchange_rate;
+    @JsonProperty("exchange_rate")
+    public double exchangeRate;
 
     /**
      * ID del área funcional del documento en el sistema externo.
      */
-    public int functional_area;
+    @JsonProperty("functional_area")
+    public int functionalArea;
     
     /**
      * Uso de CFDI
      */
-    public String fiscal_use;
+    @JsonProperty("fiscal_use")
+    public String fiscalUse;
     
     /**
      * Método de pago
      */
-    public String payment_method;
+    @JsonProperty("payment_method")
+    public String paymentMethod;
     
     /**
      * Conceptos de gasto de las partidas del documento
@@ -100,7 +108,8 @@ public class SExportDataDps implements SExportData {
     /**
      * Centros de costo de las partidas del documento
      */
-    public String cost_profit_center;
+    @JsonProperty("cost_profit_center")
+    public String costProfitCenter;
     
     /**
      * Notas del documento a nivel encabezado.
@@ -113,14 +122,30 @@ public class SExportDataDps implements SExportData {
     public String date;
     
     /**
+     * Fecha de entrega.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("date_doc_delivery")
+    public String dateDocDelivery;
+    
+    /**
+     * Fecha de última entrega.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("date_doc_lapsing")
+    public String dateDocLapsing;
+    
+    /**
      * Etiqueta contable
      */
-    public String account_tag;
+    @JsonProperty("account_tag")
+    public String accountTag;
     
     /**
      * Indicador de borrada del documento.
      */
-    public boolean is_deleted;
+    @JsonProperty("is_deleted")
+    public boolean isDeleted;
     
     /**
      * Prioridad de la autorización
@@ -130,21 +155,25 @@ public class SExportDataDps implements SExportData {
     /**
      * Modelo de flujo para la autorización del recurso
      */
-    public int id_flow_model;
+    @JsonProperty("id_flow_model")
+    public int idFlowModel;
     
     /**
      * Estatus de autorización para el sistema externo
      */
-    public int authz_authorization;
+    @JsonProperty("authz_authorization")
+    public int authzAuthorization;
     
     /**
      * Notas de quien inició el proceso de autorización
      */
-    public String authz_notes;
+    @JsonProperty("authz_notes")
+    public String authzNotes;
     
     /**
      * JSON de la OC para el portal de compras.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public SWebDps document_json;
+    @JsonProperty("document_json")
+    public SWebDps documentJson;
 }
