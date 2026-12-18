@@ -3055,8 +3055,11 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
             }
             oMov.setDataCostCenter(base.getDataCostCenter());
             oMov.setDataBizPartner(base.getDataBizPartner());
-            oMov.setFiscal_id(SImportWeekMovProcurementFacility.OCASSIONAL_FISCAL_ID); // RFC ocasional (después del asociado, que sobrescribe Fiscal_id)
         }
+
+        // Todos los traslados llevan el RFC ocasional, el mismo que se manda a la póliza (OccasionalFiscalId); va después del asociado, que sobrescribe Fiscal_id
+        String occasionalFiscalId = oMov.getOccasionalFiscalId();
+        oMov.setFiscal_id(occasionalFiscalId != null && !occasionalFiscalId.isEmpty() ? occasionalFiscalId : SImportWeekMovProcurementFacility.OCASSIONAL_FISCAL_ID);
         oMov.setRetention1(0);
         oMov.setRetention2(0);
         oMov.setIsTrans1(slot == 1);
