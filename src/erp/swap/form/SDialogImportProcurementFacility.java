@@ -3035,11 +3035,28 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         SImportWeekMovProcurementFacility oMov = new SImportWeekMovProcurementFacility(base);
         String taxName = getTaxCatalog().getTaxName(taxKey, "Traslado " + slot);
 
+        boolean zeroRate = getTaxCatalog().isZeroRate(taxKey);
+
         // Impuesto con tasa 0 (o sin importe de traslado): el renglón lleva la base gravable
-        oMov.setDebe(getTaxCatalog().isZeroRate(taxKey) || tax == 0 ? taxableBase : tax);
+        oMov.setDebe(zeroRate || tax == 0 ? taxableBase : tax);
         oMov.setConcept(composeTaxConcept(taxName.toUpperCase(), base.getConcept()));
-        setTaxAccount(oMov, taxKey, taxName);
+
+        if (!zeroRate) {
+            setTaxAccount(oMov, taxKey, taxName);
+        }
+        // Impuesto con tasa 0 (tasa 0% o exento): conserva la cuenta contable y la cuenta de mayor del movimiento origen (copiadas de base)
         clearTaxRow(oMov);
+
+        if (zeroRate) {
+            // Tasa 0% o exento: el renglón es prácticamente una copia del movimiento origen,
+            // con su cuenta contable (ya copiada), su centro de costo y su asociado de negocios (si lo tiene)
+            if (base.getCost_center() != null) {
+                oMov.setCost_center(base.getCost_center().Id, base.getCost_center().Code, base.getCost_center().Name);
+            }
+            oMov.setDataCostCenter(base.getDataCostCenter());
+            oMov.setDataBizPartner(base.getDataBizPartner());
+            oMov.setFiscal_id(SImportWeekMovProcurementFacility.OCASSIONAL_FISCAL_ID); // RFC ocasional (después del asociado, que sobrescribe Fiscal_id)
+        }
         oMov.setRetention1(0);
         oMov.setRetention2(0);
         oMov.setIsTrans1(slot == 1);

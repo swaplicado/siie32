@@ -55,7 +55,7 @@ public class SImportWeekMovProcurementFacility implements SGridRow, Serializable
     private final int ACCOUNTING_SUBTYPE_DEUDORES_ID = 2;
     private final int ACCOUNTING_SUBTYPE_ACREEDORES_ID = 3;
     
-    private final String OCASSIONAL_FISCAL_ID = DCfdConsts.RFC_GEN_NAC;
+    public static final String OCASSIONAL_FISCAL_ID = DCfdConsts.RFC_GEN_NAC;
     private final int[] TAX_KEY = new int[]{1 , 14};
 
     private final int LIMIT_TO_IVA = 1;
@@ -676,7 +676,8 @@ public boolean isPurchaseExpense;
     public void setDataBizPartner(SDataBizPartner bp) {
         this.oDataBizPartner = bp;
         // El RFC se toma del asociado de negocios para que la tabla siempre lo muestre
-        if (bp != null) {
+        // ...excepto si el renglón lleva el RFC ocasional (renglones de IVA tasa 0 / exento): ese se conserva
+        if (bp != null && !OCASSIONAL_FISCAL_ID.equals(this.Fiscal_id)) {
             this.Fiscal_id = bp.getFiscalId() != null ? bp.getFiscalId() : "";
         }
     }
@@ -833,33 +834,31 @@ public boolean isPurchaseExpense;
                 value = oDataAccount != null ? oDataAccount.getAccount() : "";
                 break;
             case 10:
-                value = oDataBizPartner != null && oDataBizPartner.getFiscalId() != null && !oDataBizPartner.getFiscalId().isEmpty() ? oDataBizPartner.getFiscalId() : Fiscal_id;
+                // Fiscal_id se sincroniza con el asociado en setDataBizPartner(); los renglones de IVA tasa 0 / exento llevan el RFC ocasional
+                value = Fiscal_id != null && !Fiscal_id.isEmpty() ? Fiscal_id : (oDataBizPartner != null && oDataBizPartner.getFiscalId() != null ? oDataBizPartner.getFiscalId() : "");
                 break;
             case 11:
-                value = Erp_user;
-                break;
-            case 12:
                 value = Unit_cost;
                 break;
-            case 13:
+            case 12:
                 value = Stock_in;
                 break;
-            case 14:
+            case 13:
                 value = Crates;
                 break;
-            case 15:
+            case 14:
                 value = Stock_in;
                 break;
-            case 16:
+            case 15:
                 value = Movement_type != null ? Movement_type.Name : "";
                 break;
-            case 17:
+            case 16:
                 value = Item != null ? Item.Code : "";
                 break;
-            case 18:
+            case 17:
                 value = Item != null ? Item.Name : "";
                 break;
-            case 19:
+            case 18:
                 switch (mnGeneratedType) {
                     case GENERATED_TAX:
                         value = "Impuesto (generado)";
@@ -870,6 +869,9 @@ public boolean isPurchaseExpense;
                     default:
                         value = "Portal";
                 }
+                break;
+            case 19:
+                value = Erp_user;
                 break;
             default:
             // nothing
