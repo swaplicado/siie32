@@ -1,4 +1,11 @@
 ================================================================================
+SIIE 3.2 313.3/ 2026-12-22
+Adrian Alejandro AVILES GOMEZ
+--------------------------------------------------------------------------------
+1) Cambios para liberar funcionalidad para contabilización de bodegas.
+2) Se modifican movimientos de IVA para que conserven los mismos datos que el movimiento que lo provoca.
+
+================================================================================
 SIIE 3.2 313.2/ 2026-12-22
 Cesar Iván OROZCO NATIVIDAD
 --------------------------------------------------------------------------------

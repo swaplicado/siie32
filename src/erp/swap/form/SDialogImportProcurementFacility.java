@@ -2291,7 +2291,7 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
 
                     // 1. Guardar póliza con sus renglones
                     if (moCurrentRecord.save(con) != SLibConstants.DB_ACTION_SAVE_OK) {
-                        throw new Exception("No fue posible guardar la póliza.");
+                        throw new Exception("No fue posible guardar la póliza." + composeRecordSaveError(moCurrentRecord));
                     }
 
                     // 2. Guardar la relación semana-póliza
@@ -2997,6 +2997,37 @@ public class SDialogImportProcurementFacility extends SBeanFormDialog implements
         }
     }
     
+    /**
+     * Arma el detalle de por qué no se guardó la póliza: el error de la póliza y el de la partida que falló.
+     * SDataRecord / SDataRecordEntry solo imprimen la excepción en consola, aquí se recupera lo que dejaron registrado.
+     * @param record Póliza que no se pudo guardar.
+     * @return Detalle (vacío si no hay información).
+     */
+    private static String composeRecordSaveError(final SDataRecord record) {
+        StringBuilder detail = new StringBuilder();
+
+        if (record.getDbmsError() != null && !record.getDbmsError().trim().isEmpty()) {
+            detail.append("\nPóliza: ").append(record.getDbmsError().trim());
+        }
+
+        for (SDataRecordEntry entry : record.getDbmsRecordEntries()) {
+            if (entry.getLastDbActionResult() == SLibConstants.DB_ACTION_SAVE_ERROR) {
+                detail.append("\nPartida #").append(entry.getSortingPosition())
+                        .append(" (cuenta ").append(entry.getFkAccountIdXXX())
+                        .append(", concepto '").append(entry.getConcept()).append("')");
+
+                if (entry.getDbmsError() != null && !entry.getDbmsError().trim().isEmpty()) {
+                    detail.append(": ").append(entry.getDbmsError().trim());
+                }
+                else {
+                    detail.append(": revisar el detalle en la bitácora ([erp.mfin.data.SDataRecordEntry]).");
+                }
+            }
+        }
+
+        return detail.toString();
+    }
+
     /**
      * Genera los renglones de impuestos (traslados 1, 2 y 3; retenciones 1 y 2) de un movimiento.
      * No depende de qué impuesto esté en cada posición: el concepto y la cuenta salen del impuesto seleccionado,
