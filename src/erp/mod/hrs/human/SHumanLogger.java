@@ -7,6 +7,7 @@ package erp.mod.hrs.human;
 
 import java.io.File;
 import java.io.FileWriter;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -16,7 +17,25 @@ import java.util.Date;
  * @author César Orozco
  */
 public class SHumanLogger {
-private static final String LOG_FOLDER = "./HumandLogs";
+
+    private static final String LOG_FOLDER = "HumandLogs";
+
+    /**
+     * Abre (en modo append) el archivo de log del día dentro de LOG_FOLDER.
+     */
+    private static PrintWriter openWriter() throws IOException {
+        File folder = new File(LOG_FOLDER);
+        if (!folder.exists()) {
+            folder.mkdirs();
+        }
+        String fileName = new SimpleDateFormat("yyyy-MM-dd").format(new Date()) + ".log";
+        File file = new File(folder, fileName); // carpeta + archivo, con separador correcto
+        return new PrintWriter(new FileWriter(file, true));
+    }
+
+    private static String now() {
+        return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
+    }
 
     public static synchronized void log(
             final SHumanAction action,
@@ -24,39 +43,25 @@ private static final String LOG_FOLDER = "./HumandLogs";
             final String json,
             final SHumanResponse response
     ) {
+        try (PrintWriter writer = openWriter()) {
+            writer.println("==================================================");
+            writer.println("DATE: " + now());
+            writer.println("ACTION: " + action);
+            writer.println("EMPLOYEE: " + employeeCode);
+            writer.println("STATUS: " + response.getStatusCode());
+            writer.println("SUCCESS: " + response.isSuccess());
 
-        try {
-            File folder = new File(LOG_FOLDER);
+            writer.println("JSON SENT:");
+            writer.println(json);
 
-            if (!folder.exists()) {
-                folder.mkdirs();
-            }
+            writer.println("RESPONSE:");
+            writer.println(response.getResponseBody());
 
-            String fileName = new SimpleDateFormat("yyyy-MM-dd").format(new Date())+ ".log";
+            writer.println("ERROR:");
+            writer.println(response.getError());
 
-            File file = new File(LOG_FOLDER + fileName);
-            try (PrintWriter writer = new PrintWriter(new FileWriter(file, true))) {
-                String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
-                writer.println("==================================================");
-
-                writer.println("DATE: " + timestamp);
-                writer.println("ACTION: " + action);
-                writer.println("EMPLOYEE: " + employeeCode);
-                writer.println("STATUS: " + response.getStatusCode());
-                writer.println("SUCCESS: " + response.isSuccess());
-
-                writer.println("JSON SENT:");
-                writer.println(json);
-
-                writer.println("RESPONSE:");
-                writer.println(response.getResponseBody());
-
-                writer.println("ERROR:");
-                writer.println(response.getError());
-
-                writer.println("==================================================");
-                writer.println();
-            }
+            writer.println("==================================================");
+            writer.println();
         }
         catch (Exception e) {
             e.printStackTrace();
@@ -66,57 +71,33 @@ private static final String LOG_FOLDER = "./HumandLogs";
     public static synchronized void logError(
             final Exception exception
     ) {
-
-        try {
-            File folder = new File(LOG_FOLDER);
-            if (!folder.exists()) {
-                folder.mkdirs();
-            }
-            String fileName = new SimpleDateFormat("yyyy-MM-dd").format(new Date())+ ".log";
-            File file = new File(LOG_FOLDER + fileName);
-            try (PrintWriter writer = new PrintWriter(new FileWriter(file, true))) {
-                String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
-
-                writer.println("**************** ERROR ****************");
-                writer.println("DATE: " + timestamp);
-                exception.printStackTrace(writer);
-
-                writer.println("****************************************");
-                writer.println();
-            }
+        try (PrintWriter writer = openWriter()) {
+            writer.println("**************** ERROR ****************");
+            writer.println("DATE: " + now());
+            exception.printStackTrace(writer);
+            writer.println("****************************************");
+            writer.println();
         }
         catch (Exception e) {
             e.printStackTrace();
         }
     }
-    
+
     public static synchronized void logSkipped(
-        final SHumanAction action,
-        final int employeeId,
-        final int departmentId,
-        final String reason
+            final SHumanAction action,
+            final int employeeId,
+            final int departmentId,
+            final String reason
     ) {
-
-        try {
-            File folder = new File(LOG_FOLDER);
-            if (!folder.exists()) {
-                folder.mkdirs();
-            }
-            String fileName = new SimpleDateFormat("yyyy-MM-dd").format(new Date())+ ".log";
-            File file = new File(LOG_FOLDER + fileName);
-            try (PrintWriter writer = new PrintWriter(new FileWriter(file, true))) {
-                String timestamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date());
-
-                writer.println("================ SKIPPED ================");
-                writer.println("DATE: " + timestamp);
-                writer.println("ACTION: " + action);
-                writer.println("EMPLOYEE ID: " + employeeId);
-                writer.println("DEPARTMENT ID: " + departmentId);
-                writer.println("REASON: " + reason);
-                writer.println("=========================================");
-
-                writer.println();
-            }
+        try (PrintWriter writer = openWriter()) {
+            writer.println("================ SKIPPED ================");
+            writer.println("DATE: " + now());
+            writer.println("ACTION: " + action);
+            writer.println("EMPLOYEE ID: " + employeeId);
+            writer.println("DEPARTMENT ID: " + departmentId);
+            writer.println("REASON: " + reason);
+            writer.println("=========================================");
+            writer.println();
         }
         catch (Exception e) {
             e.printStackTrace();

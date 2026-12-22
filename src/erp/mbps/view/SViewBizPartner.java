@@ -761,14 +761,11 @@ public class SViewBizPartner extends erp.lib.table.STableTab implements java.awt
             if (miClient.getGuiModule(SDataConstants.GLOBAL_CAT_BPS).showForm(mnTabTypeAux01, null) == SLibConstants.DB_ACTION_SAVE_OK) {
                 miClient.getGuiModule(SDataConstants.GLOBAL_CAT_BPS).refreshCatalogues(mnTabTypeAux01);
                 // último registro que se modifico o creo
-                int[] pk = (int[]) miClient.getGuiModule(SDataConstants.GLOBAL_CAT_BPS).getLastSavedPrimaryKey();
-                
-                if (pk != null && pk.length > 0) {
-                    SHumanIntegrationService.syncEmployee(
-                            miClient.getSession(),
-                            pk[0],
-                            SHumanAction.CREATE
-                    );
+                if (mbIsViewEmployees) {
+                    int[] pk = (int[]) miClient.getGuiModule(SDataConstants.GLOBAL_CAT_BPS).getLastSavedPrimaryKey();
+                    if (pk != null && pk.length > 0) {
+                        SHumanIntegrationService.syncEmployee(miClient.getSession(), pk[0], SHumanAction.CREATE);
+                    }
                 }
             }
         }
@@ -779,14 +776,11 @@ public class SViewBizPartner extends erp.lib.table.STableTab implements java.awt
         if (jbEdit.isEnabled()) {
             if (moTablePane.getSelectedTableRow() != null) {
                 int[] pk = (int[]) moTablePane.getSelectedTableRow().getPrimaryKey();
-                if (miClient.getGuiModule(SDataConstants.GLOBAL_CAT_BPS).showForm(mnTabTypeAux01, moTablePane.getSelectedTableRow().getPrimaryKey()) == SLibConstants.DB_ACTION_SAVE_OK) {
+                if (miClient.getGuiModule(SDataConstants.GLOBAL_CAT_BPS).showForm(mnTabTypeAux01, pk) == SLibConstants.DB_ACTION_SAVE_OK) {
                     miClient.getGuiModule(SDataConstants.GLOBAL_CAT_BPS).refreshCatalogues(mnTabTypeAux01);
-                    if (pk != null && pk.length > 0) {
-                        SHumanIntegrationService.syncEmployee(
-                                miClient.getSession(),
-                                pk[0],
-                                SHumanAction.UPDATE
-                        );
+
+                    if (mbIsViewEmployees && pk != null && pk.length > 0) {
+                        SHumanIntegrationService.syncEmployee(miClient.getSession(), pk[0], SHumanAction.UPDATE);
                     }
                 }
             }
