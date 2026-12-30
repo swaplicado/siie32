@@ -459,7 +459,7 @@ public class SDialogCfdProcessing extends SBeanFormDialog {
                         }
                     }
                     catch (Exception e) {
-                        detailMessage += STrnUtils.formatDocNumber(series, "" + number) + ": " + e.getMessage() + "\n";
+                        detailMessage += (number == 0 ? "(SIN FOLIO)" : STrnUtils.formatDocNumber(series, "" + number)) + ": " + e.getMessage() + "\n";
                         cfdProcessedWrong++;
                     }
 

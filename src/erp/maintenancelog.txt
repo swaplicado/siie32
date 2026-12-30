@@ -1,4 +1,10 @@
 ================================================================================
+SIIE 3.2 313.4/ 2026-12-30
+Sergio Abraham FLORES GUTIÉRREZ
+--------------------------------------------------------------------------------
+1) Adición del texto "SIN FOLIO" en el diálogo de monitoreo de timbrado de CFDI de recibos de nómina cuando falla el timbrado de uno de ellos.
+
+================================================================================
 SIIE 3.2 313.3/ 2026-12-22
 Adrian Alejandro AVILES GOMEZ
 --------------------------------------------------------------------------------
